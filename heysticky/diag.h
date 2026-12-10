@@ -1,6 +1,6 @@
 // Crash and memory log (Figma 04t "Last crash", 06u Download log). A crash saves its reason, code address and call
 // chain into memory that survives the restart (RTC_NOINIT); the next start writes one line to /logs/crash.txt
-// (report.h formats it). A freeze becomes a crash too: the loop watchdog restarts a loop stuck for LOOP_WDT_S.
+// on the Sticky's flash (report.h formats it). A freeze becomes a crash too: the loop watchdog restarts a loop stuck for LOOP_WDT_S.
 // The core dump can't be used: its partition is above 16 MB, which the chip can't map to read back (tested 2026-12-01).
 // Decode the addresses with tools/crash.sh <version> <addresses...>.
 #pragma once
@@ -20,7 +20,7 @@ constexpr const char *SCR_NAME[] = {
     "library", "book", "contents", "bookerr", "rdfont", "rdnosd", "listen", "working", "review", "done", "failed",
     "bambu", "bbwarn", "usage", "uspair", "usconfirm", "uswarn",
     "gswelcome", "gslang", "gsscan", "gsdone",
-    "settings", "config", "temp", "about", "sdcard", "files", "update",
+    "settings", "config", "temp", "about", "sdcard", "files", "tnmove", "tnfail", "update",
     "langfont", "syslang", "userfont", "sleep", "sound",
     "bugnew", "buggh", "bugmail", "bugreview"};
 static_assert(sizeof SCR_NAME / sizeof SCR_NAME[0] == SCR_BUGREVIEW + 1, "SCR_NAME must follow enum Screen");
@@ -77,20 +77,20 @@ inline void diag_begin() {
   set_arduino_panic_handler(bb_panic, nullptr);
 }
 
-// After the card and the clock are up: write the crash found at start, read the newest line.
+// After the flash and the clock are up: write the crash found at start, read the newest line.
 inline void diag_log() {
   String f;
-  if (File r = g_sdOk ? SD.open(CRASH_FILE) : File()) { f = read_upto(r, 8192); r.close(); }
+  if (File r = g_flashOk && LittleFS.exists(CRASH_FILE) ? LittleFS.open(CRASH_FILE) : File()) { f = read_upto(r, 8192); r.close(); }
   if (s_crashNew) {
     const time_t now = time(nullptr);
     s_crash.at = now > 1700000000 ? uint32_t(now) : 0;
     const String line = crash_line(s_crash);
     Serial.printf("[crash] %s\n", line.c_str());
     f = crash_keep(f, line);
-    if (g_sdOk) {
-      SD.mkdir("/logs");
-      File w = SD.open(CRASH_FILE, FILE_WRITE);
-      if (!w || w.print(f) != f.length()) Serial.println("[crash] couldn't write the card");
+    if (g_flashOk) {  // the Sticky's flash: logged with or without a card; crash_keep() holds it to 20 lines
+      LittleFS.mkdir("/logs");
+      File w = LittleFS.open(CRASH_FILE, FILE_WRITE);
+      if (!w || w.print(f) != f.length()) Serial.println("[crash] couldn't write the log");
       if (w) w.close();
     }
   }
@@ -132,7 +132,7 @@ inline String diag_now(bool full) {
 // 06u Download log: the diagnostics, every logged crash and the memory samples, as a .txt to attach.
 inline String diag_file() {
   String s = "HeySticky log\n\n" + diag_now(true) + "\n\nCrashes (" + CRASH_FILE + ", newest last):\n";
-  if (File r = g_sdOk ? SD.open(CRASH_FILE) : File()) { s += read_upto(r, 8192); r.close(); }
+  if (File r = g_flashOk && LittleFS.exists(CRASH_FILE) ? LittleFS.open(CRASH_FILE) : File()) { s += read_upto(r, 8192); r.close(); }
   else s += "none\n";
   s += "\nMemory, one line a minute, oldest first (KB: free, lowest, largest block, PSRAM free):\n";
   for (int i = 0; i < s_bb.memN; i++) {

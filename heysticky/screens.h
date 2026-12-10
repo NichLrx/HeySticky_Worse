@@ -18,7 +18,7 @@ enum Screen : uint8_t { SCR_HOME, SCR_APPS, SCR_APPS2, SCR_WEBSETUP, SCR_TODO, S
                        SCR_LIBRARY, SCR_BOOK, SCR_CONTENTS, SCR_BOOKERR, SCR_RDFONT, SCR_RDNOSD, SCR_LISTEN, SCR_WORKING, SCR_REVIEW, SCR_DONE, SCR_FAILED,
                        SCR_BAMBU, SCR_BBWARN, SCR_USAGE, SCR_USPAIR, SCR_USCONFIRM, SCR_USWARN,
                        SCR_GSWELCOME, SCR_GSLANG, SCR_GSSCAN, SCR_GSDONE,  // 00a-00c Get started
-                       SCR_SETTINGS, SCR_CONFIG, SCR_TEMP, SCR_ABOUT, SCR_SDCARD, SCR_FILES, SCR_UPDATE,
+                       SCR_SETTINGS, SCR_CONFIG, SCR_TEMP, SCR_ABOUT, SCR_SDCARD, SCR_FILES, SCR_TNMOVE, SCR_TNFAIL, SCR_UPDATE,
                        SCR_LANGFONT, SCR_SYSLANG, SCR_USERFONT, SCR_SLEEP, SCR_SOUND,
                        SCR_BUGNEW, SCR_BUGGH, SCR_BUGMAIL, SCR_BUGREVIEW };  // Settings last
 inline Screen g_screen = SCR_HOME;
@@ -101,7 +101,7 @@ inline void home_indoor(const String &temp, const String &hum) {
   ui_text(F_R25, TR("Humidity", "Độ ẩm"), 311, 498, 33);
 }
 
-inline int today_count() { return g_sdOk ? todo_due_today(g_tasks, now_key()) : -1; }  // -1 = no card
+inline int today_count() { return tn_up() ? todo_due_today(g_tasks, now_key()) : -1; }  // -1 = on the card, and it is out
 
 inline void home_today(int n) {
   ui_card(40, 561, 400, 72, 12, 2);
@@ -354,6 +354,8 @@ inline void draw_screen() {
     case SCR_ABOUT: draw_about(); break;
     case SCR_SDCARD: draw_sdcard(); break;
     case SCR_FILES: draw_files(); break;
+    case SCR_TNMOVE: draw_tn_move(); break;
+    case SCR_TNFAIL: draw_tn_fail(); break;
     case SCR_UPDATE: draw_update(); break;
     case SCR_LANGFONT: draw_langfont(); break;
     case SCR_SYSLANG: draw_syslang(); break;
@@ -386,8 +388,8 @@ inline void nosd(bool notes) { g_nosdNotes = notes; show(SCR_NOSD); }
 
 inline void open_todo() {
   g_todoPage = 0;
-  if (!g_sdOk && sd_inserted()) draw_sd_loading(false);
-  if (g_sdOk || todo_retry()) show(SCR_TODO);
+  if (g_tnCard && !g_sdOk && sd_inserted()) draw_sd_loading(false);
+  if (tn_up() || todo_retry()) show(SCR_TODO);
   else nosd(false);
 }
 
@@ -396,7 +398,7 @@ inline void todo_commit(Screen next) { if (todo_save()) show(next); else nosd(fa
 // ---------- Notes ----------
 inline void open_notes() {  // the list is read fresh each time: the card may have been edited on a computer
   g_notesPage = 0;
-  if (!g_sdOk && sd_inserted()) draw_sd_loading(true);
+  if (g_tnCard && !g_sdOk && sd_inserted()) draw_sd_loading(true);
   if (notes_scan() || notes_retry()) show(SCR_NOTES);
   else nosd(true);
 }
@@ -433,7 +435,7 @@ inline Screen settings_parent() {  // DOWN / swipe right goes up one level
     case SCR_SETTINGS: return SCR_APPS;
     case SCR_TEMP: return SCR_CONFIG;
     case SCR_SDCARD: return SCR_ABOUT;
-    case SCR_FILES: return SCR_SDCARD;
+    case SCR_FILES: case SCR_TNMOVE: case SCR_TNFAIL: return SCR_SDCARD;
     case SCR_SYSLANG: case SCR_USERFONT: return SCR_LANGFONT;
     case SCR_BUGREVIEW: return SCR_BUGNEW;
     case SCR_BUGGH: case SCR_BUGMAIL: return g_bugBody.length() ? SCR_BUGREVIEW : SCR_BUGNEW;  // the AI's report stays
@@ -1024,7 +1026,19 @@ inline void on_touch_up(int16_t x0, int16_t y0, int16_t x1, int16_t y1) {
     case SCR_CONFIG: if (srow_at(y0, SROW_H, 4) == 3) { hw_beep(); show(SCR_TEMP); } return;  // City: set on the phone setup page
     case SCR_TEMP: temp_tap(y0); return;
     case SCR_ABOUT: if (srow_at(y0, IROW_H, 6) == ABOUT_SD_ROW && sd_inserted()) { hw_beep(); open_sdcard(); } return;
-    case SCR_SDCARD: if (g_sdOk && srow_at(y0, IROW_H, 5) == SD_FILES_ROW) { g_dir = "/"; files_open(); } return;
+    case SCR_SDCARD:
+      if (g_sdOk && srow_at(y0, IROW_H, 5) == SD_FILES_ROW) { g_dir = "/"; files_open(); }
+      else if (tn_can_move() && in(x0, y0, 40, 712, 400, 72)) { hw_beep(); show(SCR_TNMOVE); }
+      return;
+    case SCR_TNMOVE:
+      if (in(x0, y0, 40, 705, 193, 79)) {
+        hw_beep();
+        draw_tn_moving();
+        if (tn_move_to_card()) { sd_files_scan(); show(SCR_SDCARD); }
+        else show(SCR_TNFAIL);
+      } else if (in(x0, y0, 247, 705, 193, 79)) { hw_beep(); show(SCR_SDCARD); }
+      return;
+    case SCR_TNFAIL: if (in(x0, y0, 40, 712, 400, 72)) { hw_beep(); show(SCR_SDCARD); } return;
     case SCR_FILES: files_tap(y0); return;
     case SCR_UPDATE: update_tap(x0, y0); return;
     case SCR_LANGFONT: langfont_tap(y0); return;
@@ -1071,7 +1085,7 @@ inline void on_touch_up(int16_t x0, int16_t y0, int16_t x1, int16_t y1) {
     case SCR_NOSD:
       if (in(x0, y0, 40, 712, 400, 72)) {
         hw_beep();
-        if (sd_inserted()) draw_sd_loading(g_nosdNotes);
+        if (g_tnCard && sd_inserted()) draw_sd_loading(g_nosdNotes);
         if (g_nosdNotes ? notes_retry() : todo_retry()) show(g_nosdNotes ? SCR_NOTES : SCR_TODO);
         else show(SCR_NOSD);
       }
@@ -1154,11 +1168,11 @@ inline void sd_watch() {
   pending = -1;
   Serial.printf("[sd] card %s\n", in ? "in" : "out");
   if (!in) { rd::close(); SD.end(); g_sdOk = false; }
-  else if (g_screen >= SCR_TASK && g_screen <= SCR_DELTASK) sd_mount();  // mid-edit: keep the list g_ed.idx points into
+  else if (!g_tnCard || (g_screen >= SCR_TASK && g_screen <= SCR_DELTASK)) sd_mount();  // mid-edit: keep the list g_ed.idx points into
   else todo_retry();  // mounts and reads this card's /todo.md: boot read nothing if the card went in later
   if (in && g_screen == SCR_SDCARD) sd_files_scan();  // 04i shows the file count
   if (g_screen == SCR_ABOUT || g_screen == SCR_SDCARD || (in && g_screen == SCR_TODO)) g_redraw = true;
-  else if (g_screen == SCR_FILES && !in) show(SCR_SDCARD);
+  else if ((g_screen == SCR_FILES || g_screen == SCR_TNMOVE) && !in) show(SCR_SDCARD);
   else if (reader_screen(g_screen) && !in) show(SCR_RDNOSD);  // the book was on the card
 }
 

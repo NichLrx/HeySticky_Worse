@@ -2,6 +2,7 @@
 // Mount sequence follows Seeed's reTerminal_Sticky_SDcard_BW example.
 #pragma once
 #include <SD.h>
+#include <esp_task_wdt.h>
 #include <algorithm>
 #include <bus/Bus_SPI.h>
 #include <driver/gpio.h>
@@ -9,6 +10,7 @@
 #include "todo.h"
 #include "notes.h"
 #include "settings.h"
+#include "store.h"
 
 extern Seeed_GFX display;
 inline bool g_sdOk = false;
@@ -45,14 +47,50 @@ inline bool sd_fail(const char *what) {
   return g_sdOk = false;
 }
 
+// ---------- Where To-do and Notes live: the Sticky's flash (store.h) or, once moved (04i1), the card ----------
+inline bool g_tnCard = false;  // NVS "tn_store" = "card"
+inline fs::FS &tn_fs() { return g_tnCard ? static_cast<fs::FS &>(SD) : static_cast<fs::FS &>(LittleFS); }
+inline bool tn_up() { return g_tnCard ? g_sdOk : g_flashOk; }        // ready, without mounting
+inline bool tn_mount() { return g_tnCard ? sd_mount() : flash_mount(); }
+inline bool tn_fail(const char *what) {
+  if (g_tnCard) return sd_fail(what);
+  Serial.printf("[flash] %s failed\n", what);
+  return false;
+}
+
+// After sd_mount() at boot. The first start with this firmware keeps To-do and Notes on a card that already holds
+// them (v1.5.0 and earlier saved only there); otherwise they live on the Sticky.
+inline void tn_begin() {
+  flash_mount();
+  String s = cfg_get("tn_store");
+  if (s.isEmpty()) {
+    s = g_sdOk && (SD.exists("/todo.md") || SD.exists("/notes")) ? "card" : "sticky";
+    cfg_set("tn_store", s);
+  }
+  g_tnCard = s == "card";
+  Serial.printf("[tn] To-do and Notes on the %s\n", g_tnCard ? "card" : "Sticky");
+}
+
+// Whole file via tmp + rename, so a reset mid-save never leaves a half-written file.
+inline bool put_file(fs::FS &fs, const String &path, const String &tmp, const String &s) {
+  File f = fs.open(tmp, FILE_WRITE);
+  if (!f) return false;
+  const bool ok = f.print(s) == s.length();
+  f.close();
+  if (!ok) return false;
+  fs.remove(path);
+  return fs.rename(tmp, path);
+}
+
 inline bool todo_load() {
-  if (!g_sdOk && !sd_mount()) return false;
-  File root = SD.open("/");
-  if (!root) return sd_fail("open /");
+  if (!tn_up() && !tn_mount()) return false;
+  fs::FS &fs = tn_fs();
+  File root = fs.open("/");
+  if (!root) return tn_fail("open /");
   root.close();
-  if (!SD.exists("/todo.md") && SD.exists("/todo.tmp")) SD.rename("/todo.tmp", "/todo.md");  // finish an interrupted save
+  if (!fs.exists("/todo.md") && fs.exists("/todo.tmp")) fs.rename("/todo.tmp", "/todo.md");  // finish an interrupted save
   g_tasks.clear();
-  File f = SD.open("/todo.md");
+  File f = fs.exists("/todo.md") ? fs.open("/todo.md") : File();
   if (!f) { Serial.println("[todo] no /todo.md yet"); return true; }  // empty list; the first save creates it
   while (f.available()) {
     String l = f.readStringUntil('\n');
@@ -65,29 +103,25 @@ inline bool todo_load() {
 }
 
 // Write /todo.tmp, then swap it in, so a reset mid-save never leaves a half-written /todo.md.
+inline String todo_text() {
+  String s;
+  for (const Task &t : g_tasks) s += todo_format(t) + "\n";
+  return s;
+}
+
 inline bool todo_save() {
   g_todoUnsaved = true;
-  if (!g_sdOk) return false;
-  File f = SD.open("/todo.tmp", FILE_WRITE);
-  if (!f) return sd_fail("open /todo.tmp");
-  size_t want = 0, put = 0;
-  for (const Task &t : g_tasks) {
-    const String l = todo_format(t) + "\n";
-    want += l.length();
-    put += f.print(l);
-  }
-  f.close();
-  if (put != want) return sd_fail("write /todo.tmp");
-  SD.remove("/todo.md");
-  if (!SD.rename("/todo.tmp", "/todo.md")) return sd_fail("rename");
+  if (!tn_up()) return false;
+  const String s = todo_text();
+  if (!put_file(tn_fs(), "/todo.md", "/todo.tmp", s)) return tn_fail("save /todo.md");
   g_todoUnsaved = false;
-  Serial.printf("[todo] saved %u bytes\n", unsigned(want));
+  Serial.printf("[todo] saved %u bytes\n", unsigned(s.length()));
   return true;
 }
 
 // Retry from the no-card screen: keep an unsaved change rather than reloading over it.
 inline bool todo_retry() {
-  if (!sd_mount()) return false;
+  if (!tn_mount()) return false;
   return g_todoUnsaved ? todo_save() : todo_load();
 }
 
@@ -104,15 +138,15 @@ inline String read_upto(File &f, unsigned cap) {
 }
 
 inline bool notes_dir() {
-  if (!g_sdOk && !sd_mount()) return false;
-  if (!SD.exists("/notes") && !SD.mkdir("/notes")) return sd_fail("mkdir /notes");
+  if (!tn_up() && !tn_mount()) return false;
+  if (!tn_fs().exists("/notes") && !tn_fs().mkdir("/notes")) return tn_fail("mkdir /notes");
   return true;
 }
 
 inline bool notes_scan() {
   if (!notes_dir()) return false;
-  File dir = SD.open("/notes");
-  if (!dir) return sd_fail("open /notes");
+  File dir = tn_fs().open("/notes");
+  if (!dir) return tn_fail("open /notes");
   g_notes.clear();
   std::vector<int> tmps;
   for (File f = dir.openNextFile(); f; f = dir.openNextFile()) {
@@ -131,8 +165,8 @@ inline bool notes_scan() {
   dir.close();
   bool again = false;
   for (int t : tmps) {  // finish an interrupted save, or drop a stale temp file
-    if (SD.exists(note_path(t))) SD.remove(note_path(t, ".tmp"));
-    else again |= SD.rename(note_path(t, ".tmp"), note_path(t));
+    if (tn_fs().exists(note_path(t))) tn_fs().remove(note_path(t, ".tmp"));
+    else again |= tn_fs().rename(note_path(t, ".tmp"), note_path(t));
   }
   if (again) return notes_scan();
   std::sort(g_notes.begin(), g_notes.end(), [](const NoteHead &a, const NoteHead &b) { return a.num > b.num; });
@@ -141,9 +175,9 @@ inline bool notes_scan() {
 }
 
 inline bool note_read(int num) {
-  if (!g_sdOk) return false;
-  File f = SD.open(note_path(num));
-  if (!f) return sd_fail("open note");
+  if (!tn_up()) return false;
+  File f = tn_fs().open(note_path(num));
+  if (!f) return tn_fail("open note");
   g_note = note_parse(read_upto(f, NOTE_BYTES));
   g_note.num = num;
   f.close();
@@ -155,28 +189,80 @@ inline bool note_save() {
   g_noteUnsaved = true;
   if (!notes_dir()) return false;
   if (!g_note.num) g_note.num = g_notes.empty() ? 1 : g_notes.front().num + 1;
-  const String tmp = note_path(g_note.num, ".tmp"), path = note_path(g_note.num), s = note_format(g_note);
-  File f = SD.open(tmp, FILE_WRITE);
-  if (!f) return sd_fail("open note tmp");
-  const size_t put = f.print(s);
-  f.close();
-  if (put != s.length()) return sd_fail("write note");
-  SD.remove(path);
-  if (!SD.rename(tmp, path)) return sd_fail("rename note");
+  const String path = note_path(g_note.num), s = note_format(g_note);
+  if (!put_file(tn_fs(), path, note_path(g_note.num, ".tmp"), s)) return tn_fail("save note");
   g_noteUnsaved = false;
-  Serial.printf("[notes] saved %s, %u bytes\n", path.c_str(), unsigned(put));
+  Serial.printf("[notes] saved %s, %u bytes\n", path.c_str(), unsigned(s.length()));
   return notes_scan();
 }
 
 inline bool note_delete(int num) {
-  if (!g_sdOk) return false;
-  if (SD.exists(note_path(num)) && !SD.remove(note_path(num))) return sd_fail("remove note");
+  if (!tn_up()) return false;
+  if (tn_fs().exists(note_path(num)) && !tn_fs().remove(note_path(num))) return tn_fail("remove note");
   return notes_scan();
 }
 
 inline bool notes_retry() {
-  if (!sd_mount()) return false;
+  if (!tn_mount()) return false;
   return g_noteUnsaved ? note_save() : notes_scan();
+}
+
+// ---------- 04i1 Move to SD card ----------
+constexpr const char *NOTE_INSTR_PATH = "/ai/note-instructions.txt";  // 06h2 Note instructions, kept with the notes
+constexpr size_t NOTE_INSTR_MAX = 2000;                               // characters
+
+inline String file_text(fs::FS &fs, const String &path) {  // "" if missing (exists() first: LittleFS logs an error otherwise)
+  File f = fs.exists(path) ? fs.open(path) : File();
+  if (!f) return String();
+  const String s = read_upto(f, f.size());
+  f.close();
+  return s;
+}
+
+// Copies To-do, Notes and the note instructions from the Sticky to the card, then switches to the card and clears
+// the Sticky. A card's own To-do and Notes are kept: its tasks come first, the Sticky's notes take numbers after its
+// last. Any failure removes what was copied and leaves everything on the Sticky.
+inline bool tn_can_move() { return !g_tnCard && g_sdOk; }  // 04i shows Move to SD card
+
+inline bool tn_move_to_card() {
+  if (!tn_can_move() || !flash_mount() || !notes_scan()) return false;  // notes_scan: the Sticky's notes, newest first
+  std::vector<String> made;
+  auto undo = [&](const char *what) {
+    for (const String &p : made) SD.remove(p);
+    Serial.printf("[tn] move failed: %s\n", what);
+    return false;
+  };
+  if (!SD.exists("/notes") && !SD.mkdir("/notes")) return undo("mkdir /notes");
+  int top = 0;
+  if (File d = SD.open("/notes")) {
+    for (File f = d.openNextFile(); f; f = d.openNextFile()) { top = max(top, note_file_num(f.name())); f.close(); }
+    d.close();
+  }
+  for (auto n = g_notes.rbegin(); n != g_notes.rend(); ++n) {  // oldest first, so the order is kept
+    esp_task_wdt_reset();  // a long list on a slow card mustn't trip the 90 s loop watchdog
+    const String s = file_text(LittleFS, note_path(n->num));
+    if (!s.length()) return undo("read note");
+    const String to = note_path(++top);
+    if (!put_file(SD, to, note_path(top, ".tmp"), s)) return undo("write note");
+    made.push_back(to);
+  }
+  const String instr = file_text(LittleFS, NOTE_INSTR_PATH);
+  if (instr.length()) {
+    if (!SD.exists("/ai")) SD.mkdir("/ai");
+    if (!put_file(SD, NOTE_INSTR_PATH, "/ai/note-instructions.tmp", instr)) return undo("write note instructions");
+  }
+  String todo = file_text(SD, "/todo.md");
+  if (todo.length() && !todo.endsWith("\n")) todo += "\n";
+  if (!put_file(SD, "/todo.md", "/todo.tmp", todo + todo_text())) return undo("write /todo.md");  // last: the switch
+  cfg_set("tn_store", "card");
+  g_tnCard = true;
+  LittleFS.remove("/todo.md");
+  for (const NoteHead &n : g_notes) LittleFS.remove(note_path(n.num));
+  LittleFS.remove(NOTE_INSTR_PATH);
+  Serial.printf("[tn] moved %u tasks, %u notes to the card\n", unsigned(g_tasks.size()), unsigned(g_notes.size()));
+  todo_load();
+  notes_scan();
+  return true;
 }
 
 // ---------- 04i SD Card / SD Files ----------

@@ -213,6 +213,42 @@ inline void draw_sdcard() {
   info_row(SROW_TOP + 3 * IROW_H, IROW_H, F_B25, TR("Space", "Dung lượng"), space, false);
   const String n = g_fileCount >= SD_FILES_MAX ? String(SD_FILES_MAX) + "+" : String(g_fileCount);
   info_row(SROW_TOP + 4 * IROW_H, IROW_H, F_B25, TR("Files", "Tệp"), g_sdOk ? n : "—", g_sdOk);
+  info_row(SROW_TOP + 5 * IROW_H, IROW_H, F_B25, TR("To-do & Notes", "Việc & Ghi chú"), g_tnCard ? TR("SD card", "Thẻ SD") : "Sticky", false);
+  if (tn_can_move()) ui_button(40, 712, 400, 72, true, &ICON_SD30, TR("Move to SD card", "Chuyển sang thẻ SD"), 10);
+}
+
+// ---------- 04i1 Move to SD card? / 04i2 Moving… / 04i3 Couldn't move ----------
+inline void draw_tn_move() {
+  display.fillScreen(PAPER);
+  ui_status_bar(ui_battery_pct());
+  display.fillCircle(240, 279, 80, INK);  // badge 160x160, 5 px ring, as 02f
+  display.fillCircle(240, 279, 75, PAPER);
+  ui_icon(ICON_SD64, 208, 247);
+  ui_text(F_X40, TR("Move to SD card?", "Chuyển sang thẻ?"), W / 2, 377, 53, AL_CENTER);
+  ui_wrap(F_R25, TR("To-do and Notes will be saved on the card. Keep it in to use them.",
+                    "Việc cần làm và Ghi chú sẽ được lưu trên thẻ. Hãy để thẻ trong máy để dùng."), 40, 448, 400, 33, 3, AL_CENTER);
+  ui_button(40, 705, 193, 79, false, &ICON_SD24, TR("Move", "Chuyển"));
+  ui_button(247, 705, 193, 79, true, &ICON_X24, TR("Cancel", "Huỷ"));
+}
+
+inline void draw_tn_moving() {  // drawn at once, before the copy blocks the loop
+  display.fillScreen(PAPER);
+  ui_status_bar(ui_battery_pct());
+  ui_topbar(TR("SD Card", "Thẻ SD"), "");
+  ui_icon(ICON_SPIN64, 208, 318);
+  ui_text(F_X30, TR("Moving…", "Đang chuyển…"), W / 2, 398, 40, AL_CENTER);
+  ui_text(F_R25, TR("Don’t remove the card.", "Đừng rút thẻ ra."), W / 2, 454, 33, AL_CENTER);
+  ui_partial(0, 0, W, H);
+}
+
+inline void draw_tn_fail() {
+  display.fillScreen(PAPER);
+  ui_status_bar(ui_battery_pct());
+  ui_topbar(TR("SD Card", "Thẻ SD"), "");
+  ui_icon(ICON_SD64, 208, 301);
+  ui_text(F_X30, TR("Couldn’t move", "Không chuyển được"), W / 2, 381, 40, AL_CENTER);
+  ui_wrap(F_R25, TR("To-do and Notes are still on the Sticky.", "Việc cần làm và Ghi chú vẫn ở trên Sticky."), 40, 437, 400, 33, 2, AL_CENTER);
+  ui_button(40, 712, 400, 72, true, nullptr, "OK");
 }
 
 // ---------- 04k SD Files: one folder at a time (folders ›, then files with size) ----------

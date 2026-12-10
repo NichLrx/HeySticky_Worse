@@ -14,10 +14,10 @@ inline void phone_json(JsonDocument &d) {
   g_web.send(200, "application/json", s);
 }
 // Every To-do / Notes call starts here: only on the address 04j chose (web_ok: 404 on the other network), then
-// 503 = no card; the page says "Put a microSD card in the Sticky first."
+// 503 = To-do and Notes are on the card and it's out; the page says "Put a microSD card in the Sticky first."
 inline bool phone_card() {
   if (!web_ok()) return false;
-  if (g_sdOk || sd_mount()) return true;
+  if (tn_up() || tn_mount()) return true;
   g_web.send(503, "text/plain", "no card");
   return false;
 }
@@ -33,8 +33,8 @@ inline String one_line_arg(const char *k, unsigned max) {
 inline void api_counts() {  // 06 Setup rows: "To-do (n)" = open tasks, "Notes (n)"
   if (!web_ok()) return;
   JsonDocument d;
-  d["todo"] = g_sdOk ? todo_left(g_tasks) : -1;
-  d["notes"] = g_sdOk && notes_scan() ? int(g_notes.size()) : -1;
+  d["todo"] = tn_up() ? todo_left(g_tasks) : -1;
+  d["notes"] = tn_up() && notes_scan() ? int(g_notes.size()) : -1;
   phone_json(d);
 }
 

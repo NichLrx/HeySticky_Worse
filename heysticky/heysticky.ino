@@ -29,8 +29,10 @@ void setup() {
   display.setRotation(1);  // portrait, confirmed upright on the real panel
   display.fillScreen(TFT_WHITE);  // clear any ghost of the previous image before the first draw
   display.refresh();
-  todo_load();  // after display.begin(): the card shares the panel's SPI bus
-  diag_log();   // a crash before this restart -> /logs/crash.txt
+  sd_mount();   // after display.begin(): the card shares the panel's SPI bus
+  tn_begin();   // To-do and Notes: the Sticky's flash, or the card they were moved to
+  todo_load();
+  diag_log();   // a crash before this restart -> /logs/crash.txt on the flash
   font_apply(cfg_get("font"));  // user font from the card; built-in if it is missing
   const bool joined = net_begin();
   phone_begin();  // To-do / Notes on the phone page

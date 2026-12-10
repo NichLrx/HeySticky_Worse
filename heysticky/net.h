@@ -1062,8 +1062,6 @@ inline void api_city() {
 constexpr const char *AI_URL_DEF = "https://openrouter.ai/api/v1";
 constexpr const char *STT_MODEL_DEF = "mistralai/voxtral-small-transcribe-3-0";
 constexpr const char *AI_MODEL_DEF = "deepseek/deepseek-v4.1-flash-1017";  // has zero-retention hosts on OpenRouter
-constexpr const char *NOTE_INSTR_PATH = "/ai/note-instructions.txt";
-constexpr size_t NOTE_INSTR_MAX = 2000;  // characters
 
 // Keys never go back to the browser: only their first few characters, to show which one is saved.
 inline String key_hint(const char *k) {
@@ -1107,34 +1105,23 @@ inline void api_ai_get() {
   d["ai_set"] = cfg_get("ai_model").length() > 0;  // the AI may borrow the key, so its model marks it saved
   d["plain"] = cfg_get("ai_plain") == "1";
   d["instr"] = cfg_get("ai_instr", "1") == "1";
-  d["sd"] = g_sdOk;
-  if (g_sdOk) {
-    File f = SD.open(NOTE_INSTR_PATH);
-    if (f) { d["notes"] = read_upto(f, NOTE_INSTR_MAX * 4); f.close(); }
-  }
+  d["sd"] = tn_up();  // where the note instructions live (with To-do and Notes) is ready
+  if (tn_up()) d["notes"] = file_text(tn_fs(), NOTE_INSTR_PATH);
   send_json(d);
 }
 
-// 06h2 toggles save as they flip; note instructions (only when sent) go to the card, written as .tmp then renamed.
+// 06h2 toggles save as they flip; note instructions (only when sent) go next to To-do and Notes, via .tmp + rename.
 inline void api_ai_opts() {
   if (!web_ok()) return;
   if (g_web.hasArg("notes")) {
     const String notes = g_web.arg("notes");
     if (!notes_ok(notes)) return api_reply(400, "Invalid input");
-    File cur = g_sdOk ? SD.open(NOTE_INSTR_PATH) : File();
-    const bool same = cur ? read_upto(cur, NOTE_INSTR_MAX * 4) == notes : notes.isEmpty();
-    if (cur) cur.close();
-    if (!same) {
-      if (!g_sdOk) return api_reply(503, "No SD card");
-      if (!SD.exists("/ai")) SD.mkdir("/ai");
-      SD.remove(NOTE_INSTR_PATH);
-      if (notes.length()) {
-        const char *tmp = "/ai/note-instructions.tmp";
-        File f = SD.open(tmp, FILE_WRITE);
-        const bool ok = f && f.print(notes) == notes.length();
-        if (f) f.close();
-        if (!ok || !SD.rename(tmp, NOTE_INSTR_PATH)) return api_reply(500, "SD write failed");
-      }
+    if ((tn_up() ? file_text(tn_fs(), NOTE_INSTR_PATH) : String()) != notes) {  // "" when missing: an empty box saves nothing
+      if (!tn_up()) return api_reply(503, "No SD card");
+      fs::FS &fs = tn_fs();
+      if (!fs.exists("/ai")) fs.mkdir("/ai");
+      if (notes.isEmpty()) fs.remove(NOTE_INSTR_PATH);
+      else if (!put_file(fs, NOTE_INSTR_PATH, "/ai/note-instructions.tmp", notes)) return api_reply(500, "Write failed");
     }
   }
   cfg_set("ai_plain", g_web.arg("plain") == "1" ? "1" : "0");
