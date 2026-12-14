@@ -214,6 +214,8 @@ inline void draw_screen();
 inline void open_bambu() {  // on battery, 09a first: this screen never sleeps
   ui_battery_pct();
   g_bbWarned = false;
+  g_bbAck = "";  // an alert still on pops up again
+  g_bbPop = BambuAlert();
   g_bbRot = bb_rotation();
   show(!g_plugged && bb_ready() ? SCR_BBWARN : SCR_BAMBU);
 }
@@ -282,7 +284,8 @@ inline void usage_loop() {
   }
 }
 
-// While 09 is open: MQTT runs (bambu.h); a change redraws at once when the state word changes, else once a minute;
+// While 09 is open: MQTT runs (bambu.h); a change redraws at once when the state word or the alert changes, else
+// once a minute;
 // turning the Sticky redraws in the new orientation.
 inline void bambu_loop() {
   static uint32_t drawn = 0, imuAt = 0;
@@ -296,7 +299,8 @@ inline void bambu_loop() {
     if (r != g_bbRot) { g_bbRot = r; Serial.printf("[bambu] rotation %d\n", r); drawn = millis(); show(SCR_BAMBU); return; }
   }
   if (!g_bbDirty) return;
-  const String now = bambu_label(bambu_now());
+  const BambuState st = bambu_now();
+  const String now = String(bambu_label(st)) + bambu_alert(st).code;  // a new warning or error redraws at once
   if (now != label || millis() - drawn >= 60000 || bb_notice_needed() || g_bbPicNew) {
     g_bbDirty = false;
     g_bbPicNew = false;
@@ -1088,7 +1092,15 @@ inline void on_touch_up(int16_t x0, int16_t y0, int16_t x1, int16_t y1) {
     case SCR_FAILED: failed_tap(x0, y0); return;
     case SCR_BBWARN: if (in(x0, y0, 40, g_bbBtnY, 400, 72)) { hw_beep(); g_bbWarned = true; show(SCR_BAMBU); } return;
     case SCR_USWARN: if (in(x0, y0, 40, g_bbBtnY, 400, 72)) { hw_beep(); show(SCR_USAGE); } return;
-    case SCR_BAMBU: if (bb_notice_needed() && in(x0, y0, 40, g_bbBtnY, 400, 72)) { hw_beep(); show(SCR_WEBSETUP); } return;
+    case SCR_BAMBU:
+      if (bb_notice_needed()) { if (in(x0, y0, 40, g_bbBtnY, 400, 72)) { hw_beep(); show(SCR_WEBSETUP); } }
+      else if (g_bbPop.level && in(x0, y0, 40, g_bbBtnY, display.width() - 80, 72)) {  // Done
+        hw_beep();
+        g_bbAck = g_bbPop.code;
+        g_bbPop = BambuAlert();
+        show(SCR_BAMBU);
+      }
+      return;
     case SCR_NOTE: note_view_tap(x0, y0); return;
     case SCR_DELNOTE:
       if (in(x0, y0, 40, 705, 193, 79)) {

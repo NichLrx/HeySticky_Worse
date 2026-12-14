@@ -520,7 +520,8 @@ let BB={};
 async function bbLoad(){try{BB=await(await api('/api/bambu')).json();return true}catch(e){alertBox(L('Couldn\'t reach the Sticky','Không kết nối được Sticky'));return false}}
 async function bblView(){const v=$('v-bbl');v.replaceChildren();if(!await bbLoad())return;
  const slot=E('div'),desc=E('p',{className:'sd'});
- v.append(E('div',{className:'sec'},E('span',{className:'tag',textContent:L('GLOBAL ACCOUNTS','TÀI KHOẢN QUỐC TẾ')}),desc,slot));
+ const errSec=E('div');
+ v.append(E('div',{className:'sec'},E('span',{className:'tag',textContent:L('GLOBAL ACCOUNTS','TÀI KHOẢN QUỐC TẾ')}),desc,slot),errSec);
  const spin=t=>{const sp=H(svg(36,'<circle cx="12" cy="12" r="9" opacity=".2"/><path d="M21 12a9 9 0 0 0-9-9"/>'));sp.classList.add('spin');popBox(sp,t,'')};
  const fail=t=>popBox(H(svg(36,'<circle cx="12" cy="12" r="10" stroke-width="2"/><path d="M8.5 8.5l7 7M15.5 8.5l-7 7"/>')),L('Couldn\'t sign in','Không đăng nhập được'),t,null);
  const why=R=>R.r==='wrong'?L('Wrong email, password or code. Check them and try again.','Sai email, mật khẩu hoặc mã. Hãy kiểm tra rồi thử lại.')
@@ -529,7 +530,7 @@ async function bblView(){const v=$('v-bbl');v.replaceChildren();if(!await bbLoad
  const field=(id,t,ph,pw)=>{const i=E('input',{id,placeholder:ph||'',type:pw?'password':'text',autocomplete:'off',autocapitalize:'off',spellcheck:false,maxLength:120});return[i,[lab(id,t),i]]};
  async function send(p,b){spin(L('Signing in…','Đang đăng nhập…'));let R;try{const r=await api(p,b);if(!r.ok)throw 0;R=await r.json()}catch(e){R={r:'err'}}
   close();if(R.r==='ok')return printers();if(R.r==='code'||R.r==='tfa')return code(R.r);fail(why(R))}
- function signin(){desc.textContent=L('See your printer’s progress on the Sticky. The password is used once to sign in; the Sticky keeps only the sign-in token.','Xem tiến độ máy in trên Sticky. Mật khẩu chỉ dùng một lần để đăng nhập; Sticky chỉ giữ mã đăng nhập.');
+ function signin(){errSec.replaceChildren();desc.textContent=L('See your printer’s progress on the Sticky. The password is used once to sign in; the Sticky keeps only the sign-in token.','Xem tiến độ máy in trên Sticky. Mật khẩu chỉ dùng một lần để đăng nhập; Sticky chỉ giữ mã đăng nhập.');
   const [m,fm]=field('b-mail','Email','you@example.com'),[p,fp]=field('b-pass',L('Password','Mật khẩu'),'',1);
   const ok=E('button',{type:'button',className:'k',textContent:L('Sign in','Đăng nhập')});
   ok.onclick=()=>{if(!m.value.trim())return alertBox(L('Enter your email','Hãy nhập email'));send('/api/bambu/login',{email:m.value.trim(),password:p.value})};
@@ -539,7 +540,7 @@ async function bblView(){const v=$('v-bbl');v.replaceChildren();if(!await bbLoad
   const ok=E('button',{type:'button',className:'k',textContent:L('Continue','Tiếp tục')});
   ok.onclick=()=>{if(c.value.trim())send('/api/bambu/code',{code:c.value.trim()})};
   slot.replaceChildren(E('div',{className:'pf'},...fc,E('div',{className:'two'},E('button',{type:'button',textContent:L('Cancel','Huỷ'),onclick:signin}),ok)))}
- async function printers(){await bbLoad();desc.textContent=L('Signed in as ','Đã đăng nhập: ')+BB.mail+L('. Choose the printer the Sticky shows.','. Chọn máy in hiển thị trên Sticky.');
+ async function printers(){errSec.replaceChildren();await bbLoad();desc.textContent=L('Signed in as ','Đã đăng nhập: ')+BB.mail+L('. Choose the printer the Sticky shows.','. Chọn máy in hiển thị trên Sticky.');
   let P;try{P=await(await api('/api/bambu/printers')).json()}catch(e){P={r:'err'}}
   if(P.r!=='ok'){slot.replaceChildren();if(P.r==='out')return signin();return fail(L('Couldn\'t get your printers.','Không lấy được danh sách máy in.'))}
   if(!P.printers.length)return slot.replaceChildren(E('p',{className:'sd',textContent:L('No printers on this account.','Tài khoản này chưa có máy in.')}));
@@ -550,7 +551,16 @@ async function bblView(){const v=$('v-bbl');v.replaceChildren();if(!await bbLoad
   draw();
   save.onclick=async()=>{try{const r=await api('/api/bambu/printer',{sn:pick.sn,name:pick.name});if(!r.ok)throw 0}catch(e){return alertBox(L('Couldn\'t save','Không lưu được'))}await bbLoad();saved()};
   slot.replaceChildren(g,E('div',{className:'two',style:'margin-top:12px'},E('button',{type:'button',textContent:L('Cancel','Huỷ'),onclick:()=>BB.sn?saved():history.back()}),save))}
- function saved(){desc.textContent=L('Signed in as ','Đã đăng nhập: ')+BB.mail+L('. The pencil changes the printer; the bin signs out.','. Bút chì để đổi máy in; thùng rác để đăng xuất.');
+ // 06w3a / 06w3b: the full English error list on the card (the Sticky downloads it; the page waits)
+ function errs(){const st=BB.errs,b=E('button',{type:'button',textContent:st==='card'?L('Update','Cập nhật'):L('Download','Tải về'),disabled:st==='nosd'});
+  const p=E('p',{className:'sd',textContent:st==='card'?L('Bambu’s full English list is on the SD card.','Danh sách đầy đủ bằng tiếng Anh của Bambu đã có trên thẻ SD.')
+   :(L('Common printer errors are built in. ','Các lỗi máy in thường gặp đã có sẵn. ')+(st==='nosd'?L('Put in an SD card to download Bambu’s full English list (950 KB).','Hãy lắp thẻ SD để tải danh sách đầy đủ bằng tiếng Anh của Bambu (950 KB).')
+   :L('To see every other one, download Bambu’s full English list (950 KB) to the SD card.','Để xem mọi lỗi khác, tải danh sách đầy đủ bằng tiếng Anh của Bambu (950 KB) vào thẻ SD.')))});
+  b.onclick=async()=>{spin(L('Downloading…','Đang tải về…'));let r;try{r=await api('/api/bambu/errors',{x:1})}catch(e){}close();
+   if(!r||!r.ok)return alertBox(L('Couldn\'t download the list','Không tải được danh sách'),r&&r.status===503?L('Put in an SD card first.','Hãy lắp thẻ SD trước.'):L('Check the Sticky’s Wi-Fi and try again.','Kiểm tra Wi-Fi của Sticky rồi thử lại.'));
+   await bbLoad();errs()};
+  errSec.replaceChildren(E('div',{className:'sec'},E('span',{className:'tag',textContent:L('ERROR MESSAGES','THÔNG BÁO LỖI')}),p,E('div',{className:'up'},b)))}
+ function saved(){errs();desc.textContent=L('Signed in as ','Đã đăng nhập: ')+BB.mail+L('. The pencil changes the printer; the bin signs out.','. Bút chì để đổi máy in; thùng rác để đăng xuất.');
   const ed=E('button',{className:'ib',ariaLabel:L('Change printer','Đổi máy in')},H(svg(20,'<path d="M4 20h4L19 9l-4-4L4 16v4zM13.5 6.5l4 4"/>')));
   const del=E('button',{className:'ib',ariaLabel:L('Sign out','Đăng xuất')},H(svg(20,'<path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/>')));
   ed.onclick=printers;

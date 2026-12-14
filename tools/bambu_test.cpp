@@ -55,8 +55,62 @@ int main() {
   merge(s, R"({"print":{"gcode_state":"IDLE"}})");
   assert(!bambu_printing(s) && !strcmp(bambu_label(s), "Idle"));
 
+  // warnings and errors
+  assert(bambu_alert(s).level == BB_OK);
+  merge(s, R"({"print":{"hms":[{"attr":50331904,"code":196615},{"attr":201327360,"code":196619}]}})");  // common + "inspecting"
+  BambuAlert a = bambu_alert(s);
+  assert(s.hmsN == 1 && a.level == BB_WARN && !strcmp(a.code, "0300_0100_0003_0007") && !*bambu_text(a));
+  assert(!strcmp(bambu_alert_title(a), "Warning"));
+  merge(s, R"({"print":{"hms":[{"attr":50331904,"code":196615},{"attr":"117440768","code":"65543"}]}})");  // + fatal
+  a = bambu_alert(s);
+  assert(a.level == BB_ERROR && !strcmp(a.code, "0700_0100_0001_0007"));
+  merge(s, R"({"print":{"print_error":117538833}})");  // 0x07018011: AMS B ran out -> the AMS A text
+  a = bambu_alert(s);
+  assert(a.level == BB_ERROR && !strcmp(a.code, "0701_8011") && !strcmp(bambu_text(a), "AMS filament ran out"));
+  merge(s, R"({"print":{"print_error":134184977}})");  // 0x07FF8011: external spool
+  assert(!strcmp(bambu_text(bambu_alert(s)), "External spool ran out"));
+  merge(s, R"({"print":{"mc_percent":66}})");  // a partial report keeps the error
+  assert(bambu_alert(s).err == 0x07FF8011);
+  merge(s, R"({"print":{"print_error":0,"hms":[]}})");
+  assert(bambu_alert(s).level == BB_OK && s.hmsN == 0);
+
+  // the full list on the card: every code in data/bambu_errors_en.txt is found, a missing one is not
+  {
+    struct Mem {
+      std::string s; size_t p = 0;
+      size_t size() const { return s.size(); }
+      void seek(size_t n) { p = n; }
+      size_t position() const { return p; }
+      int read() { return p < s.size() ? (unsigned char)s[p++] : -1; }
+    } m;
+    FILE *fp = fopen("data/bambu_errors_en.txt", "rb");
+    assert(fp);
+    char buf[4096];
+    for (size_t n; (n = fread(buf, 1, sizeof buf, fp)) > 0;) m.s.append(buf, n);
+    fclose(fp);
+    int lines = 0;
+    for (size_t at = 0; at < m.s.size();) {
+      const size_t tab = m.s.find('\t', at), nl = m.s.find('\n', at);
+      assert(bambu_find(m, m.s.substr(at, tab - at).c_str()) == m.s.substr(tab + 1, nl - tab - 1));
+      at = nl + 1;
+      lines++;
+    }
+    assert(lines > 7000);
+    assert(bambu_find(m, "0300_400C") == "The task was canceled.");
+    assert(bambu_find(m, "0300_0100_0001_0007").find("heatbed") != std::string::npos);
+    assert(bambu_find(m, "0000_0000").empty() && bambu_find(m, "FFFF_FFFF_FFFF_FFFF").empty() && bambu_find(m, "0300_4").empty());
+    Mem one{"0300400C\tCanceled\n"};
+    assert(bambu_find(one, "0300400C") == "Canceled" && bambu_find(one, "0300400B").empty());
+    Mem none;
+    assert(bambu_find(none, "0300400C").empty());
+  }
+
   // Vietnamese
   g_vi = true;
+  merge(s, R"({"print":{"print_error":50364420}})");  // 0x03008004
+  assert(!strcmp(bambu_text(bambu_alert(s)), "Filament ran out"));  // English in both languages
+  assert(!strcmp(bambu_alert_title(bambu_alert(s)), "Lỗi"));
+  merge(s, R"({"print":{"print_error":0}})");
   assert(!strcmp(bambu_label(s), "Đang chờ") && bambu_duration(112) == "1g 52p");
   g_vi = false;
 

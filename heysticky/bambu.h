@@ -11,6 +11,7 @@
 #include <JPEGDEC.h>
 #include <dither/Dither.h>
 #include "net.h"
+#include "ota.h"  // OTA_REPO: the full error list is served from the repo
 #include "bambu_parse.h"
 
 constexpr const char *BB_API = "https://api.bambulab.com";
@@ -19,6 +20,7 @@ constexpr uint32_t BB_PUSHALL_MS = 5UL * 60 * 1000;   // ask for the full status
 constexpr uint32_t BB_SILENT_MS = 6UL * 60 * 1000;    // nothing for this long after asking = offline
 constexpr int BB_PIC = 168, BB_PIC_H = 140;            // picture sizes: portrait, horizontal (Figma 09)
 constexpr size_t BB_PIC_MAX = 3 * 1024 * 1024;         // largest plate picture downloaded
+constexpr const char *BB_ERR_PATH = "/bambu/errors_en.txt";  // the full English error list (tools/bambu_errors.py)
 constexpr int BB_PAPER = 245;                          // calibration knob: grays this light or lighter print as paper
 
 inline BambuState g_bb;                  // guarded by g_bbLock (the MQTT task writes it)
@@ -182,6 +184,7 @@ inline void api_bambu() {  // 06w / 06w3 state
   a["mail"] = cfg_get("bb_mail");
   a["sn"] = cfg_get("bb_sn");
   a["name"] = cfg_get("bb_name");
+  a["errs"] = !g_sdOk ? "nosd" : SD.exists(BB_ERR_PATH) ? "card" : "none";  // 06w3a / 06w3b
   send_json(a);
 }
 
@@ -201,6 +204,43 @@ inline void api_bb_out() {  // sign out
   api_reply(200, "OK");
 }
 
+// ---------- the full English error list on the card (Figma 06w3a / 06w3b, made by tools/bambu_errors.py) ----------
+inline String g_bbErrCode, g_bbErrText;  // the last lookup, so a redraw doesn't search the card again
+
+inline bool bb_err_list() { return g_sdOk && SD.exists(BB_ERR_PATH); }
+inline String bb_full_text(const char *code) {
+  if (g_bbErrCode == code) return g_bbErrText;
+  g_bbErrCode = code;
+  g_bbErrText = "";
+  if (File f = g_sdOk ? SD.open(BB_ERR_PATH) : File()) { g_bbErrText = bambu_find(f, code).c_str(); f.close(); }
+  return g_bbErrText;
+}
+
+inline void api_bb_errors() {  // download (or update) the list: about 950 KB, a few seconds; the page waits
+  if (!g_sdOk) return api_reply(503, "No SD card");
+  if (WiFi.status() != WL_CONNECTED) return api_reply(502, "No Wi-Fi");
+  NetworkClientSecure tls;
+  tls.useBuiltinCACertBundle();
+  HTTPClient http;
+  http.setTimeout(15000);
+  const String url = String("https://raw.githubusercontent.com/") + OTA_REPO + "/main/data/bambu_errors_en.txt";
+  if (!http.begin(tls, url)) return api_reply(502, "Download failed");
+  const int code = http.GET(), size = http.getSize();
+  const char *tmp = "/bambu/errors.tmp";
+  SD.mkdir("/bambu");
+  File f = code == 200 ? SD.open(tmp, FILE_WRITE) : File();
+  const int n = f ? http.writeToStream(&f) : -1;
+  if (f) f.close();
+  http.end();
+  Serial.printf("[bambu] error list: HTTP %d, %d of %d bytes\n", code, n, size);
+  if (n < 100000 || (size > 0 && n != size)) { SD.remove(tmp); return api_reply(502, "Download failed"); }
+  SD.remove(BB_ERR_PATH);
+  if (!SD.rename(tmp, BB_ERR_PATH)) return api_reply(507, "Couldn't save");
+  g_bbErrCode = "";
+  g_bbDirty = true;  // 09 may be waiting for a message
+  api_reply(200, "OK");
+}
+
 inline void bambu_routes() {
   g_web.on("/api/bambu", HTTP_GET, api_bambu);
   g_web.on("/api/bambu/login", HTTP_POST, api_bb_login);
@@ -208,6 +248,7 @@ inline void bambu_routes() {
   g_web.on("/api/bambu/printers", HTTP_GET, api_bb_printers);
   g_web.on("/api/bambu/printer", HTTP_POST, api_bb_printer);
   g_web.on("/api/bambu/out", HTTP_POST, api_bb_out);
+  g_web.on("/api/bambu/errors", HTTP_POST, api_bb_errors);
 }
 
 // ---------- MQTT ----------
@@ -232,6 +273,8 @@ inline void bb_report(const char *json, size_t n) {
     p["device"]["extruder"]["info"][0]["id"] = p["device"]["extruder"]["info"][0]["temp"] = true;
     p["device"]["bed"]["info"]["temp"] = p["device"]["ctc"]["info"]["temp"] = p["device"]["airduct"]["modeCur"] = true;
     p["ams"]["tray_now"] = true;
+    p["print_error"] = true;
+    p["hms"][0]["attr"] = p["hms"][0]["code"] = true;
     JsonObject a = p["ams"]["ams"][0].to<JsonObject>();
     a["temp"] = a["humidity_raw"] = true;
     a["tray"][0]["id"] = a["tray"][0]["remain"] = a["tray"][0]["tray_type"] = true;

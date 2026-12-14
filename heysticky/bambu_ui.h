@@ -1,5 +1,6 @@
 // Bambu Lab Monitor screens. Coordinates from Figma: "09 Bambu Lab — Printing" (480x800), its "(horizontal)" copy
-// (800x480, picked by the IMU), "09b Idle", "09c Offline", "09a Plug in (on battery)" and "09d Not signed in".
+// (800x480, picked by the IMU), "09b Idle", "09c Offline", "09a Plug in (on battery)", "09d Not signed in" and
+// "09f" (a printer warning or error, in front of the screen until Done).
 #pragma once
 #include "ui.h"
 #include "settings_ui.h"  // set_rotlock
@@ -100,6 +101,18 @@ inline void bb_temps(const BambuState &s, const BbGeo &g, int y) {
   ui_icon(ICON_SUN24, x + g.rowW - 28, iy + 4, s.air == 1 ? PAPER : INK);
 }
 
+// The alert's message: the built-in short text, else the SD card's full English list, else where to get it.
+// Bambu's text stays English in both languages.
+inline String bb_alert_msg(const BambuAlert &a) {
+  if (const char *t = bambu_text(a); *t) return t;
+  const String full = bb_full_text(a.code);
+  if (full.length()) return full;
+  return bb_err_list() ? TR("Bambu’s list has no text for this code. Check Bambu Handy.",
+                            "Danh sách của Bambu không có mô tả cho mã này. Xem trong Bambu Handy.")
+                       : TR("Not on the built-in list. Get the full list on the phone page.",
+                            "Không có trong danh sách sẵn có. Tải danh sách đầy đủ trên trang điện thoại.");
+}
+
 inline void bb_ams(const BambuState &s, const BbGeo &g, int y) {
   ui_card(g.aX, y, g.aW, g.aH, 12, 2);
   const int hy = y + g.aPad, right = g.aX + g.aW - 18;
@@ -136,7 +149,7 @@ inline void bb_ams(const BambuState &s, const BbGeo &g, int y) {
 }
 
 // 09 / 09 (horizontal) / 09b / 09c, in the rotation already set.
-inline void draw_bambu_live(const BambuState &s) {
+inline void draw_bambu_body(const BambuState &s) {
   const bool land = display.width() > display.height();
   const BbGeo &g = land ? BB_L : BB_P;
   display.fillScreen(PAPER);
@@ -183,6 +196,22 @@ inline void draw_bambu_live(const BambuState &s) {
   if (s.ams) bb_ams(s, g, land ? g.aY : 460);
 }
 
+inline int g_bbBtnY = 0;      // the notice's or the alert pop-up's button, for its tap
+inline BambuAlert g_bbPop;      // the alert in the pop-up: it stays until Done, even after the printer clears it
+inline String g_bbAck;         // the alert closed with Done: no pop-up again while the printer still reports it
+
+// 09f / 09f1 / 09f2: a new warning or error pops up in front of the screen and stays until Done.
+inline void draw_bambu_live(const BambuState &s) {
+  draw_bambu_body(s);
+  const BambuAlert a = bambu_alert(s);
+  if (g_bbAck != a.code) g_bbAck = "";  // the closed one has ended: if it comes back, it pops up again
+  if (a.level && g_bbAck != a.code && strcmp(a.code, g_bbPop.code)) g_bbPop = a;  // the newest one
+  if (!g_bbPop.level || bambu_is(s, "OFFLINE") || WiFi.status() != WL_CONNECTED) return;
+  const bool land = display.width() > display.height();
+  g_bbBtnY = ui_popup(land ? 40 : 112, (land ? BB_L : BB_P).foot, 40, display.width() - 80, bambu_alert_title(g_bbPop),
+                      g_bbPop.code, bb_alert_msg(g_bbPop), TR("Done", "Xong"));
+}
+
 // 09a / 09d / 10f (portrait): the pop-up between the top bar (y 112) and the bottom margin (y 784). Returns the button's y.
 inline int draw_bb_popup(const String &head, const String &sub, const String &body, const String &btn,
                          const char *title = "Bambu Lab") {
@@ -192,7 +221,6 @@ inline int draw_bb_popup(const String &head, const String &sub, const String &bo
   return ui_popup(112, 784, 40, 400, head, sub, body, btn);
 }
 
-inline int g_bbBtnY = 0;  // the notice's button, for its tap
 
 inline void draw_bbwarn() {  // 09a: opened on battery
   g_bbBtnY = draw_bb_popup(TR("Plug in USB power", "Cắm nguồn USB"), "",
