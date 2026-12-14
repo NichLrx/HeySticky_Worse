@@ -73,6 +73,16 @@ int main() {
   assert(bambu_alert(s).err == 0x07FF8011);
   merge(s, R"({"print":{"print_error":0,"hms":[]}})");
   assert(bambu_alert(s).level == BB_OK && s.hmsN == 0);
+  // a closed (or hidden) error must not hide the warning behind it: the P2S's 0500_0500_0002_0023 and the open door
+  merge(s, R"({"print":{"hms":[{"attr":83887360,"code":131107},{"attr":50370048,"code":196609}]}})");
+  assert(!strcmp(bambu_alert(s).code, "0500_0500_0002_0023"));
+  a = bambu_alert(s, [](const BambuAlert &x) { return !strcmp(x.code, "0500_0500_0002_0023"); });
+  assert(a.level == BB_WARN && !strcmp(a.code, "0300_9600_0003_0001"));
+  assert(bambu_alert(s, [](const BambuAlert &) { return true; }).level == BB_OK);
+  int n = 0;
+  bambu_each(s, [&](const BambuAlert &, int) { n++; });
+  assert(n == 2);
+  merge(s, R"({"print":{"hms":[]}})");
 
   // the full list on the card: every code in data/bambu_errors_en.txt is found, a missing one is not
   {

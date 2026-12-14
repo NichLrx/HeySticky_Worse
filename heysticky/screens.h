@@ -214,7 +214,7 @@ inline void draw_screen();
 inline void open_bambu() {  // on battery, 09a first: this screen never sleeps
   ui_battery_pct();
   g_bbWarned = false;
-  g_bbAck = "";  // an alert still on pops up again
+  g_bbAck = " ";  // an alert still on pops up again
   g_bbPop = BambuAlert();
   g_bbRot = bb_rotation();
   show(!g_plugged && bb_ready() ? SCR_BBWARN : SCR_BAMBU);
@@ -300,7 +300,8 @@ inline void bambu_loop() {
   }
   if (!g_bbDirty) return;
   const BambuState st = bambu_now();
-  const String now = String(bambu_label(st)) + bambu_alert(st).code;  // a new warning or error redraws at once
+  String now = bambu_label(st);
+  bambu_each(st, [&](const BambuAlert &a, int) { now += a.code; });  // any new warning or error redraws at once
   if (now != label || millis() - drawn >= 60000 || bb_notice_needed() || g_bbPicNew) {
     g_bbDirty = false;
     g_bbPicNew = false;
@@ -1096,7 +1097,7 @@ inline void on_touch_up(int16_t x0, int16_t y0, int16_t x1, int16_t y1) {
       if (bb_notice_needed()) { if (in(x0, y0, 40, g_bbBtnY, 400, 72)) { hw_beep(); show(SCR_WEBSETUP); } }
       else if (g_bbPop.level && in(x0, y0, 40, g_bbBtnY, display.width() - 80, 72)) {  // Done
         hw_beep();
-        g_bbAck = g_bbPop.code;
+        g_bbAck += String(g_bbPop.code) + ' ';
         g_bbPop = BambuAlert();
         show(SCR_BAMBU);
       }

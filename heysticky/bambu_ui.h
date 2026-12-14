@@ -198,14 +198,19 @@ inline void draw_bambu_body(const BambuState &s) {
 
 inline int g_bbBtnY = 0;      // the notice's or the alert pop-up's button, for its tap
 inline BambuAlert g_bbPop;      // the alert in the pop-up: it stays until Done, even after the printer clears it
-inline String g_bbAck;         // the alert closed with Done: no pop-up again while the printer still reports it
+inline String g_bbAck = " ";   // " code code ": closed with Done, no pop-up again while the printer still reports them
+inline bool bb_acked(const char *code) { return g_bbAck.indexOf(String(' ') + code + ' ') >= 0; }
+// No text on Bambu's own list (ha-bambulab hides these too): only known with the full list on the card.
+inline bool bb_no_text(const BambuAlert &a) { return !*bambu_text(a) && bb_err_list() && bb_full_text(a.code).isEmpty(); }
 
 // 09f / 09f1 / 09f2: a new warning or error pops up in front of the screen and stays until Done.
 inline void draw_bambu_live(const BambuState &s) {
   draw_bambu_body(s);
-  const BambuAlert a = bambu_alert(s);
-  if (g_bbAck != a.code) g_bbAck = "";  // the closed one has ended: if it comes back, it pops up again
-  if (a.level && g_bbAck != a.code && strcmp(a.code, g_bbPop.code)) g_bbPop = a;  // the newest one
+  String still = " ";  // a closed alert that has ended is forgotten: if it comes back, it pops up again
+  bambu_each(s, [&](const BambuAlert &x, int) { if (bb_acked(x.code)) still += String(x.code) + ' '; });
+  g_bbAck = still;
+  const BambuAlert a = bambu_alert(s, [](const BambuAlert &x) { return bb_acked(x.code) || bb_no_text(x); });
+  if (a.level && strcmp(a.code, g_bbPop.code)) g_bbPop = a;  // the newest one
   if (!g_bbPop.level || bambu_is(s, "OFFLINE") || WiFi.status() != WL_CONNECTED) return;
   const bool land = display.width() > display.height();
   g_bbBtnY = ui_popup(land ? 40 : 112, (land ? BB_L : BB_P).foot, 40, display.width() - 80, bambu_alert_title(g_bbPop),

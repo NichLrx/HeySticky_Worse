@@ -200,27 +200,35 @@ struct BambuAlert {
   uint32_t err = 0;   // the print_error, 0 for an HMS entry
   char code[20] = ""; // "0300_400C" or "0300_0100_0001_0007", as Bambu Handy and the wiki show it
 };
-inline BambuAlert bambu_alert(const BambuState &s) {
-  BambuAlert a;
+// Every alert the printer reports, print_error first, then the HMS list in order.
+template <class F> inline void bambu_each(const BambuState &s, F f) {
   if (s.err) {
+    BambuAlert a;
     a.level = BB_ERROR;
     a.err = s.err;
     snprintf(a.code, sizeof a.code, "%04X_%04X", unsigned(s.err >> 16), unsigned(s.err & 0xFFFF));
-    return a;
+    f(a, 0);
   }
-  int best = 9;
   for (int i = 0; i < s.hmsN; i++) {
     const uint32_t at = s.hms[i].attr, c = s.hms[i].code;
     int sev = int(c >> 16);
     if (sev < 1 || sev > 4) sev = 3;
-    if (sev >= best) continue;
-    best = sev;
+    BambuAlert a;
     a.level = sev <= 2 ? BB_ERROR : BB_WARN;
     snprintf(a.code, sizeof a.code, "%04X_%04X_%04X_%04X", unsigned(at >> 16), unsigned(at & 0xFFFF),
              unsigned(c >> 16), unsigned(c & 0xFFFF));
+    f(a, sev);
   }
-  return a;
 }
+// The one to show: the worst alert that skip() doesn't rule out (closed with Done, or no text on Bambu's list),
+// so a closed error never hides a newer warning behind it.
+template <class Skip> inline BambuAlert bambu_alert(const BambuState &s, Skip skip) {
+  BambuAlert best;
+  int rank = 9;
+  bambu_each(s, [&](const BambuAlert &a, int r) { if (r < rank && !skip(a)) { best = a; rank = r; } });
+  return best;
+}
+inline BambuAlert bambu_alert(const BambuState &s) { return bambu_alert(s, [](const BambuAlert &) { return false; }); }
 
 // The built-in short list: common print_error codes, in English like Bambu's own list in both languages ("" = not
 // on it; the full English list can be downloaded to the card). Codes from ha-bambulab's hms_en.json; the wording is shortened to fit the box.
