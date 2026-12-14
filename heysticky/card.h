@@ -77,6 +77,7 @@ inline void tn_saved() { g_tnAlmost = tn_space() == FS_ALMOST; }
 
 // 04i1a: with To-do and Notes on the Sticky, a card that goes in (or is in at start) brings up Move to SD card?
 // once (NVS "tn_mvask"); the Move button in 04i stays. screens.h shows it when no editor is open.
+inline bool g_sdBadDue = false;  // 04i5: a card went in (or is in at start) and won't mount; shown once
 inline bool g_tnAskMove = false;
 inline bool g_tnPrompt = false;  // 04i1 is showing as 04i1a: Not now instead of Cancel
 inline void tn_card_in() { g_tnAskMove = !g_tnCard && g_sdOk && cfg_get("tn_mvask").isEmpty(); }
@@ -94,6 +95,7 @@ inline void tn_begin() {
   g_tnCard = s == "card";
   Serial.printf("[tn] To-do and Notes on the %s\n", g_tnCard ? "card" : "Sticky");
   tn_card_in();
+  g_sdBadDue = sd_inserted() && !g_sdOk;
 }
 
 // Whole file via tmp + rename, so a reset mid-save never leaves a half-written file.

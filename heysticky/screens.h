@@ -14,7 +14,7 @@
 #include "usage_ui.h"
 
 enum Screen : uint8_t { SCR_HOME, SCR_APPS, SCR_APPS2, SCR_WEBSETUP, SCR_TODO, SCR_TASK, SCR_DATE, SCR_TIME, SCR_DELTASK, SCR_NOSD,
-                       SCR_NOTES, SCR_NOTE, SCR_DELNOTE, SCR_DISCARD, SCR_TNPOP,
+                       SCR_NOTES, SCR_NOTE, SCR_DELNOTE, SCR_DISCARD, SCR_TNPOP, SCR_SDBAD,
                        SCR_LIBRARY, SCR_BOOK, SCR_CONTENTS, SCR_BOOKERR, SCR_RDFONT, SCR_RDNOSD, SCR_LISTEN, SCR_WORKING, SCR_REVIEW, SCR_DONE, SCR_FAILED,
                        SCR_BAMBU, SCR_BBWARN, SCR_USAGE, SCR_USPAIR, SCR_USCONFIRM, SCR_USWARN,
                        SCR_GSWELCOME, SCR_GSLANG, SCR_GSSCAN, SCR_GSDONE,  // 00a-00c Get started
@@ -309,7 +309,14 @@ inline void bambu_loop() {
 
 // ---------- 00a-00c Get started ----------
 inline bool gs_screen(Screen s) { return s >= SCR_GSWELCOME && s <= SCR_GSDONE; }
-inline bool gs_first() { return !g_wifi.count && cfg_get("name").isEmpty(); }  // a new Sticky: boot opens 00a
+// A new Sticky: boot opens 00a. Once it has Wi-Fi or a name, NVS "gs_done" marks it set up for good (an updated
+// Sticky gets it at its first start), so forgetting every Wi-Fi doesn't bring Get started back: only an erase does.
+inline bool gs_first() {
+  if (!cfg_get("gs_done").isEmpty()) return false;
+  if (!g_wifi.count && cfg_get("name").isEmpty()) return true;
+  cfg_set("gs_done", "1");
+  return false;
+}
 inline uint32_t g_gsOffAt = 0;  // 06y2 Done at: the hotspot goes off GS_OFF_MS later, once the reply is out
 constexpr uint32_t GS_OFF_MS = 200;  // calibration knob: long enough for the reply to reach the phone
 
@@ -356,6 +363,7 @@ inline void draw_screen() {
     case SCR_FILES: draw_files(); break;
     case SCR_TNMOVE: draw_tn_move(); break;
     case SCR_TNPOP: draw_tn_pop(); break;
+    case SCR_SDBAD: draw_sd_bad(); break;
     case SCR_TNFAIL: draw_tn_fail(); break;
     case SCR_UPDATE: draw_update(); break;
     case SCR_LANGFONT: draw_langfont(); break;
@@ -1062,6 +1070,7 @@ inline void on_touch_up(int16_t x0, int16_t y0, int16_t x1, int16_t y1) {
       }
       return;
     case SCR_TNPOP: if (in(x0, y0, 40, g_tnPopBtnY, 400, 72)) { hw_beep(); show(g_tnBack); } return;
+    case SCR_SDBAD: if (in(x0, y0, 40, 712, 400, 72)) { hw_beep(); show(g_tnBack); } return;
     case SCR_TNFAIL: if (in(x0, y0, 40, 712, 400, 72)) { hw_beep(); show(SCR_SDCARD); } return;
     case SCR_FILES: files_tap(y0); return;
     case SCR_UPDATE: update_tap(x0, y0); return;
@@ -1191,21 +1200,23 @@ inline void sd_watch() {
   shown = in;
   pending = -1;
   Serial.printf("[sd] card %s\n", in ? "in" : "out");
-  if (!in) { rd::close(); SD.end(); g_sdOk = false; g_tnAskMove = false; }
+  if (!in) { rd::close(); SD.end(); g_sdOk = false; g_tnAskMove = false; g_sdBadDue = false; }
   else if (!g_tnCard || (g_screen >= SCR_TASK && g_screen <= SCR_DELTASK)) sd_mount();  // mid-edit: keep the list g_ed.idx points into
   else todo_retry();  // mounts and reads this card's /todo.md: boot read nothing if the card went in later
-  if (in) tn_card_in();  // 04i1a, once
+  if (in) { tn_card_in(); g_sdBadDue = !g_sdOk; }  // 04i1a once; 04i5 if it won't mount
   if (in && g_screen == SCR_SDCARD) sd_files_scan();  // 04i shows the file count
   if (g_screen == SCR_ABOUT || g_screen == SCR_SDCARD || (in && g_screen == SCR_TODO)) g_redraw = true;
   else if (g_screen == SCR_TNMOVE && !in) { show(g_tnPrompt ? g_tnBack : SCR_SDCARD); g_tnPrompt = false; }
   else if (g_screen == SCR_FILES && !in) show(SCR_SDCARD);
+  else if (g_screen == SCR_SDBAD && !in) show(g_tnBack);
   else if (reader_screen(g_screen) && !in) show(SCR_RDNOSD);  // the book was on the card
 }
 
-// 04i1a and 02m wait for a screen where nothing is being edited.
+// 04i5, 04i1a and 02m wait for a screen where nothing is being edited.
 inline void tn_loop() {
   const bool list = g_screen == SCR_TODO || g_screen == SCR_NOTES;
   if (!list && g_screen != SCR_HOME && g_screen != SCR_APPS && g_screen != SCR_APPS2) return;
+  if (g_sdBadDue) { g_sdBadDue = false; g_tnBack = g_screen; show(SCR_SDBAD); return; }
   if (g_tnAskMove && g_sdOk) { g_tnAskMove = false; g_tnPrompt = true; g_tnBack = g_screen; show(SCR_TNMOVE); return; }
   if (!g_tnAlmost || !list) return;
   g_tnAlmost = false;

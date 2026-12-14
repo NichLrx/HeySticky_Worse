@@ -255,6 +255,18 @@ inline void draw_tn_fail() {
   ui_button(40, 712, 400, 72, true, nullptr, "OK");
 }
 
+// ---------- 04i5 Can't read card: a card is in but won't mount ----------
+inline void draw_sd_bad() {
+  display.fillScreen(PAPER);
+  ui_status_bar(ui_battery_pct());
+  ui_topbar(TR("SD Card", "Thẻ SD"), "");
+  ui_icon(ICON_SD64, 208, 301);
+  ui_text(F_X30, TR("Can’t read card", "Không đọc được thẻ"), W / 2, 381, 40, AL_CENTER);
+  ui_wrap(F_R25, TR("Format it as FAT32 on a computer and put it back.", "Hãy định dạng thẻ thành FAT32 trên máy tính rồi lắp lại."),
+          40, 437, 400, 33, 3, AL_CENTER);
+  ui_button(40, 712, 400, 72, true, nullptr, "OK");
+}
+
 // ---------- 02m Almost full / 02n Storage full: the Sticky's storage, over To-do or Notes ----------
 inline bool g_tnPopFull = false, g_tnPopNotes = false;
 inline int g_tnPopBtnY = 0;  // the pop-up's OK, for its tap

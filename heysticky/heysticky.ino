@@ -37,7 +37,8 @@ void setup() {
   const bool joined = net_begin();
   phone_begin();  // To-do / Notes on the phone page
   // Wi-Fi joins in the background; no saved network -> hotspot + 04j, or 00a Get started on a new Sticky
-  show(joined ? SCR_HOME : gs_first() ? SCR_GSWELCOME : SCR_WEBSETUP);
+  const bool first = gs_first();  // every start, so a set-up Sticky gets "gs_done" even when Wi-Fi joins
+  show(joined ? SCR_HOME : first ? SCR_GSWELCOME : SCR_WEBSETUP);
   ota_mark_good();  // display, touch and SD came up: keep this image (no rollback)
   diag_wdt_begin();  // from here a frozen loop restarts and is logged
 }
