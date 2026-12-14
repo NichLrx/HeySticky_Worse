@@ -8,6 +8,15 @@
 constexpr unsigned NOTE_BYTES = 4096;   // bytes per note file, read and typed (RAM bound)
 constexpr unsigned TITLE_MAX = 120;
 
+// Sticky storage (card.h), when To-do and Notes are on the Sticky: from 90% used a warning (02m); with under
+// FS_RESERVE free, a save that would grow a file is refused (02n). Deleting still works: LittleFS needs the reserve.
+enum : unsigned char { FS_OK, FS_ALMOST, FS_FULL };
+constexpr unsigned long FS_RESERVE = 64 * 1024;
+inline unsigned char fs_level(unsigned long used, unsigned long total) {
+  if (used >= total || total - used < FS_RESERVE) return FS_FULL;
+  return used * 10 >= total * 9 ? FS_ALMOST : FS_OK;
+}
+
 struct Note {      // num 0 = not saved yet
   int num = 0;
   String title, body;

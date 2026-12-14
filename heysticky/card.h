@@ -52,11 +52,35 @@ inline bool g_tnCard = false;  // NVS "tn_store" = "card"
 inline fs::FS &tn_fs() { return g_tnCard ? static_cast<fs::FS &>(SD) : static_cast<fs::FS &>(LittleFS); }
 inline bool tn_up() { return g_tnCard ? g_sdOk : g_flashOk; }        // ready, without mounting
 inline bool tn_mount() { return g_tnCard ? sd_mount() : flash_mount(); }
+inline bool g_tnFull = false;  // the last save was refused or failed on the Sticky: it is full (02n)
 inline bool tn_fail(const char *what) {
   if (g_tnCard) return sd_fail(what);
   Serial.printf("[flash] %s failed\n", what);
   return false;
 }
+
+// ---------- Sticky storage space (only while To-do and Notes are on the Sticky; a card's space is its own) ----------
+inline bool g_tnAlmost = false;  // the last save left it 90% full or more (02m)
+inline unsigned char tn_space() { return g_tnCard || !g_flashOk ? FS_OK : fs_level(LittleFS.usedBytes(), LittleFS.totalBytes()); }
+
+// Whether a save of `bytes` to `path` may go ahead: when full, only one that doesn't grow the file (a deleted task).
+inline bool tn_room(const String &path, size_t bytes) {
+  g_tnFull = false;
+  if (tn_space() != FS_FULL) return true;
+  File f = LittleFS.exists(path) ? LittleFS.open(path) : File();
+  const size_t old = f ? f.size() : 0;
+  g_tnFull = bytes > old;
+  if (g_tnFull) Serial.println("[flash] full: save refused");
+  return !g_tnFull;
+}
+inline void tn_saved() { g_tnAlmost = tn_space() == FS_ALMOST; }
+
+// 04i1a: with To-do and Notes on the Sticky, a card that goes in (or is in at start) brings up Move to SD card?
+// once (NVS "tn_mvask"); the Move button in 04i stays. screens.h shows it when no editor is open.
+inline bool g_tnAskMove = false;
+inline bool g_tnPrompt = false;  // 04i1 is showing as 04i1a: Not now instead of Cancel
+inline void tn_card_in() { g_tnAskMove = !g_tnCard && g_sdOk && cfg_get("tn_mvask").isEmpty(); }
+inline void tn_mvasked() { g_tnAskMove = false; cfg_set("tn_mvask", "1"); }
 
 // After sd_mount() at boot. The first start with this firmware keeps To-do and Notes on a card that already holds
 // them (v1.5.0 and earlier saved only there); otherwise they live on the Sticky.
@@ -69,6 +93,7 @@ inline void tn_begin() {
   }
   g_tnCard = s == "card";
   Serial.printf("[tn] To-do and Notes on the %s\n", g_tnCard ? "card" : "Sticky");
+  tn_card_in();
 }
 
 // Whole file via tmp + rename, so a reset mid-save never leaves a half-written file.
@@ -113,8 +138,10 @@ inline bool todo_save() {
   g_todoUnsaved = true;
   if (!tn_up()) return false;
   const String s = todo_text();
-  if (!put_file(tn_fs(), "/todo.md", "/todo.tmp", s)) return tn_fail("save /todo.md");
+  if (!tn_room("/todo.md", s.length())) return false;  // the change stays unsaved in g_tasks
+  if (!put_file(tn_fs(), "/todo.md", "/todo.tmp", s)) { g_tnFull = !g_tnCard; return tn_fail("save /todo.md"); }  // a failed write on the Sticky is a full one
   g_todoUnsaved = false;
+  tn_saved();
   Serial.printf("[todo] saved %u bytes\n", unsigned(s.length()));
   return true;
 }
@@ -190,8 +217,10 @@ inline bool note_save() {
   if (!notes_dir()) return false;
   if (!g_note.num) g_note.num = g_notes.empty() ? 1 : g_notes.front().num + 1;
   const String path = note_path(g_note.num), s = note_format(g_note);
-  if (!put_file(tn_fs(), path, note_path(g_note.num, ".tmp"), s)) return tn_fail("save note");
+  if (!tn_room(path, s.length())) return false;
+  if (!put_file(tn_fs(), path, note_path(g_note.num, ".tmp"), s)) { g_tnFull = !g_tnCard; return tn_fail("save note"); }
   g_noteUnsaved = false;
+  tn_saved();
   Serial.printf("[notes] saved %s, %u bytes\n", path.c_str(), unsigned(s.length()));
   return notes_scan();
 }
@@ -256,6 +285,7 @@ inline bool tn_move_to_card() {
   if (!put_file(SD, "/todo.md", "/todo.tmp", todo + todo_text())) return undo("write /todo.md");  // last: the switch
   cfg_set("tn_store", "card");
   g_tnCard = true;
+  tn_mvasked();
   LittleFS.remove("/todo.md");
   for (const NoteHead &n : g_notes) LittleFS.remove(note_path(n.num));
   LittleFS.remove(NOTE_INSTR_PATH);

@@ -14,7 +14,7 @@
 #include "usage_ui.h"
 
 enum Screen : uint8_t { SCR_HOME, SCR_APPS, SCR_APPS2, SCR_WEBSETUP, SCR_TODO, SCR_TASK, SCR_DATE, SCR_TIME, SCR_DELTASK, SCR_NOSD,
-                       SCR_NOTES, SCR_NOTE, SCR_DELNOTE, SCR_DISCARD,
+                       SCR_NOTES, SCR_NOTE, SCR_DELNOTE, SCR_DISCARD, SCR_TNPOP,
                        SCR_LIBRARY, SCR_BOOK, SCR_CONTENTS, SCR_BOOKERR, SCR_RDFONT, SCR_RDNOSD, SCR_LISTEN, SCR_WORKING, SCR_REVIEW, SCR_DONE, SCR_FAILED,
                        SCR_BAMBU, SCR_BBWARN, SCR_USAGE, SCR_USPAIR, SCR_USCONFIRM, SCR_USWARN,
                        SCR_GSWELCOME, SCR_GSLANG, SCR_GSSCAN, SCR_GSDONE,  // 00a-00c Get started
@@ -355,6 +355,7 @@ inline void draw_screen() {
     case SCR_SDCARD: draw_sdcard(); break;
     case SCR_FILES: draw_files(); break;
     case SCR_TNMOVE: draw_tn_move(); break;
+    case SCR_TNPOP: draw_tn_pop(); break;
     case SCR_TNFAIL: draw_tn_fail(); break;
     case SCR_UPDATE: draw_update(); break;
     case SCR_LANGFONT: draw_langfont(); break;
@@ -384,7 +385,22 @@ inline void show(Screen s) {  // screen change: full refresh
   ui_full();
 }
 
-inline void nosd(bool notes) { g_nosdNotes = notes; show(SCR_NOSD); }
+// 02m / 02n over To-do or Notes; OK goes back to g_tnBack, where an unsaved change is still on screen.
+inline Screen g_tnBack = SCR_HOME;
+inline void tn_pop(bool full, bool notes) {
+  g_tnPopFull = full;
+  g_tnPopNotes = notes;
+  const bool ai = g_screen == SCR_LISTEN || g_screen == SCR_WORKING || g_screen == SCR_REVIEW;  // the AI's save: to its list
+  g_tnBack = ai ? (notes ? SCR_NOTES : SCR_TODO) : g_screen;
+  show(SCR_TNPOP);
+}
+
+// A save that failed: the Sticky is full (02n), or the card To-do and Notes live on is out (02k / 03j).
+inline void nosd(bool notes) {
+  g_nosdNotes = notes;
+  if (g_tnFull) { g_tnFull = false; tn_pop(true, notes); return; }
+  show(SCR_NOSD);
+}
 
 inline void open_todo() {
   g_todoPage = 0;
@@ -1028,16 +1044,24 @@ inline void on_touch_up(int16_t x0, int16_t y0, int16_t x1, int16_t y1) {
     case SCR_ABOUT: if (srow_at(y0, IROW_H, 6) == ABOUT_SD_ROW && sd_inserted()) { hw_beep(); open_sdcard(); } return;
     case SCR_SDCARD:
       if (g_sdOk && srow_at(y0, IROW_H, 5) == SD_FILES_ROW) { g_dir = "/"; files_open(); }
-      else if (tn_can_move() && in(x0, y0, 40, 712, 400, 72)) { hw_beep(); show(SCR_TNMOVE); }
+      else if (tn_can_move() && in(x0, y0, 40, 712, 400, 72)) { hw_beep(); g_tnPrompt = false; show(SCR_TNMOVE); }
       return;
     case SCR_TNMOVE:
       if (in(x0, y0, 40, 705, 193, 79)) {
         hw_beep();
         draw_tn_moving();
-        if (tn_move_to_card()) { sd_files_scan(); show(SCR_SDCARD); }
-        else show(SCR_TNFAIL);
-      } else if (in(x0, y0, 247, 705, 193, 79)) { hw_beep(); show(SCR_SDCARD); }
+        const bool prompt = g_tnPrompt;
+        g_tnPrompt = false;
+        if (!tn_move_to_card()) show(SCR_TNFAIL);
+        else if (prompt) show(g_tnBack);  // 04i1a: back to where the card went in
+        else { sd_files_scan(); show(SCR_SDCARD); }
+      } else if (in(x0, y0, 247, 705, 193, 79)) {
+        hw_beep();
+        if (g_tnPrompt) { g_tnPrompt = false; tn_mvasked(); show(g_tnBack); }  // 04i1a Not now
+        else show(SCR_SDCARD);
+      }
       return;
+    case SCR_TNPOP: if (in(x0, y0, 40, g_tnPopBtnY, 400, 72)) { hw_beep(); show(g_tnBack); } return;
     case SCR_TNFAIL: if (in(x0, y0, 40, 712, 400, 72)) { hw_beep(); show(SCR_SDCARD); } return;
     case SCR_FILES: files_tap(y0); return;
     case SCR_UPDATE: update_tap(x0, y0); return;
@@ -1167,13 +1191,28 @@ inline void sd_watch() {
   shown = in;
   pending = -1;
   Serial.printf("[sd] card %s\n", in ? "in" : "out");
-  if (!in) { rd::close(); SD.end(); g_sdOk = false; }
+  if (!in) { rd::close(); SD.end(); g_sdOk = false; g_tnAskMove = false; }
   else if (!g_tnCard || (g_screen >= SCR_TASK && g_screen <= SCR_DELTASK)) sd_mount();  // mid-edit: keep the list g_ed.idx points into
   else todo_retry();  // mounts and reads this card's /todo.md: boot read nothing if the card went in later
+  if (in) tn_card_in();  // 04i1a, once
   if (in && g_screen == SCR_SDCARD) sd_files_scan();  // 04i shows the file count
   if (g_screen == SCR_ABOUT || g_screen == SCR_SDCARD || (in && g_screen == SCR_TODO)) g_redraw = true;
-  else if ((g_screen == SCR_FILES || g_screen == SCR_TNMOVE) && !in) show(SCR_SDCARD);
+  else if (g_screen == SCR_TNMOVE && !in) { show(g_tnPrompt ? g_tnBack : SCR_SDCARD); g_tnPrompt = false; }
+  else if (g_screen == SCR_FILES && !in) show(SCR_SDCARD);
   else if (reader_screen(g_screen) && !in) show(SCR_RDNOSD);  // the book was on the card
+}
+
+// 04i1a and 02m wait for a screen where nothing is being edited.
+inline void tn_loop() {
+  const bool list = g_screen == SCR_TODO || g_screen == SCR_NOTES;
+  if (!list && g_screen != SCR_HOME && g_screen != SCR_APPS && g_screen != SCR_APPS2) return;
+  if (g_tnAskMove && g_sdOk) { g_tnAskMove = false; g_tnPrompt = true; g_tnBack = g_screen; show(SCR_TNMOVE); return; }
+  if (!g_tnAlmost || !list) return;
+  g_tnAlmost = false;
+  const String day = now_key().substring(0, 10);
+  if (cfg_get("tn_warned") == day) return;  // once a day
+  cfg_set("tn_warned", day);
+  tn_pop(false, g_screen == SCR_NOTES);
 }
 
 inline void screens_loop() {
@@ -1181,6 +1220,7 @@ inline void screens_loop() {
   if (g_screen == SCR_WORKING) { working_loop(); return; }
   screens_input();
   sd_watch();
+  tn_loop();
   if (g_pageDirty) { g_pageDirty = false; show(g_screen); }  // the font or Wi-Fi switch changed from the phone page
   g_gsOn = g_screen == SCR_GSSCAN;  // the phone page walks through Wi-Fi, then name and city (06y, 06y1)
   if (g_gsSaved) {  // Finish on 06y1, Wi-Fi joined

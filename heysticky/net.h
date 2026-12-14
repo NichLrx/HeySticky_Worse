@@ -707,8 +707,8 @@ const sw=on=>E('input',{type:'checkbox',className:'sw',checked:on});
 async function getJ(p){try{const r=await api(p);if(r.status===503)throw 503;if(!r.ok)throw 0;return await r.json()}
  catch(e){alertBox(e===503?L('Put a microSD card in the Sticky first.','Hãy lắp thẻ microSD vào Sticky trước.'):L('Couldn\'t reach the Sticky','Không kết nối được Sticky'));return null}}
 async function post(p,b){let r;try{r=await api(p,b)}catch(e){r={status:0}}ST=r.status;if(r.ok)return r;
- alertBox(ST===503?L('Put a microSD card in the Sticky first.','Hãy lắp thẻ microSD vào Sticky trước.'):ST===409||ST===404?L('Changed on the Sticky','Đã thay đổi trên Sticky'):ST===413?L('The note is too long','Ghi chú quá dài'):ST?L('Couldn\'t save','Không lưu được'):L('Couldn\'t reach the Sticky','Không kết nối được Sticky'),
-  ST===409||ST===404?L('Go back to see the list as it is now.','Quay lại để xem danh sách hiện tại.'):'');return null}
+ alertBox(ST===503?L('Put a microSD card in the Sticky first.','Hãy lắp thẻ microSD vào Sticky trước.'):ST===409||ST===404?L('Changed on the Sticky','Đã thay đổi trên Sticky'):ST===413?L('The note is too long','Ghi chú quá dài'):ST===507?L('Sticky storage is full','Bộ nhớ Sticky đã đầy'):ST?L('Couldn\'t save','Không lưu được'):L('Couldn\'t reach the Sticky','Không kết nối được Sticky'),
+  ST===409||ST===404?L('Go back to see the list as it is now.','Quay lại để xem danh sách hiện tại.'):ST===507?L('Couldn’t save. Delete old To-do or Notes, or move them to an SD card.','Không lưu được. Xoá bớt Việc cần làm hoặc Ghi chú, hoặc chuyển sang thẻ SD.'):'');return null}
 
 async function todoView(){const v=$('v-todo'),d=await getJ('/api/todo');if(!d)return;TD=d;
  const add=E('button',{className:'btn k',style:'margin:0 0 22px',textContent:L('+  Add task','+  Thêm việc')});add.onclick=()=>nav('task','new');

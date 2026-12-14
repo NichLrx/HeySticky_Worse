@@ -30,6 +30,13 @@ inline String one_line_arg(const char *k, unsigned max) {
 }
 
 // ---------- To-do ----------
+// A save that failed: 507 when the Sticky's storage is full (the page says so), else 503 (no card).
+inline void phone_save_fail() {
+  const bool full = g_tnFull;
+  g_tnFull = false;
+  g_web.send(full ? 507 : 503, "text/plain", full ? "full" : "no card");
+}
+
 inline void api_counts() {  // 06 Setup rows: "To-do (n)" = open tasks, "Notes (n)"
   if (!web_ok()) return;
   JsonDocument d;
@@ -78,7 +85,7 @@ inline void api_todo_set() {  // i (-1 = new), was, text, due ("" / YYYY-MM-DD /
   t.done = g_web.arg("done") == "1";
   if (i < 0) { t.created = now_key(); g_tasks.push_back(t); }
   else g_tasks[i] = t;
-  if (!todo_save()) return g_web.send(503, "text/plain", "no card");
+  if (!todo_save()) return phone_save_fail();
   g_phoneTodo = true;
   g_web.send(200, "text/plain", "ok");
 }
@@ -88,7 +95,7 @@ inline void api_todo_del() {
   const int i = phone_task(false);
   if (i < 0) return;
   g_tasks.erase(g_tasks.begin() + i);
-  if (!todo_save()) return g_web.send(503, "text/plain", "no card");
+  if (!todo_save()) return phone_save_fail();
   g_phoneTodo = true;
   g_web.send(200, "text/plain", "ok");
 }
@@ -139,14 +146,14 @@ inline void api_note_set() {  // num (0 = new), title, body
   const bool ok = note_save();
   const int saved = g_note.num;
   g_note = keep;
-  if (!ok) return g_web.send(503, "text/plain", "no card");
+  if (!ok) return phone_save_fail();
   g_phoneNotes = true;
   g_web.send(200, "text/plain", String(saved));
 }
 
 inline void api_note_del() {
   if (!phone_card()) return;
-  if (!note_delete(g_web.arg("num").toInt())) return g_web.send(503, "text/plain", "no card");
+  if (!note_delete(g_web.arg("num").toInt())) return phone_save_fail();
   g_phoneNotes = true;
   g_web.send(200, "text/plain", "ok");
 }

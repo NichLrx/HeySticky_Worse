@@ -75,5 +75,11 @@ int main() {
   w = wrap_lines("end\n", 10, chars);
   assert(w.size() == 2 && w[1] == "");
 
+  // Sticky storage: 6.75 MB partition
+  const unsigned long T = 6912UL * 1024;
+  assert(fs_level(0, T) == FS_OK && fs_level(T * 9 / 10 - 1, T) == FS_OK);
+  assert(fs_level(T * 9 / 10 + 1, T) == FS_ALMOST && fs_level(T - FS_RESERVE, T) == FS_ALMOST);
+  assert(fs_level(T - FS_RESERVE + 1, T) == FS_FULL && fs_level(T, T) == FS_FULL && fs_level(T + 1, T) == FS_FULL);
+
   puts("notes_test OK");
 }
