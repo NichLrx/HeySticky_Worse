@@ -311,6 +311,8 @@ On the Sticky, **Settings › About › SD card › Files** opens the same folde
 
 ## Development
 
+Contributions are welcome: see [CONTRIBUTING.md](CONTRIBUTING.md) and the [Code of Conduct](CODE_OF_CONDUCT.md).
+
 ### Build from source
 
 Needs [arduino-cli](https://arduino.github.io/arduino-cli/). The ESP32 core 3.3.12, ArduinoJson and the image decoders
