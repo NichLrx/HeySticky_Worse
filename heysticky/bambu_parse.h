@@ -229,6 +229,11 @@ template <class Skip> inline BambuAlert bambu_alert(const BambuState &s, Skip sk
   return best;
 }
 inline BambuAlert bambu_alert(const BambuState &s) { return bambu_alert(s, [](const BambuAlert &) { return false; }); }
+inline bool bambu_has(const BambuState &s, const char *code) {  // the printer still reports this alert
+  bool on = false;
+  bambu_each(s, [&](const BambuAlert &a, int) { on |= !strcmp(a.code, code); });
+  return on;
+}
 
 // The built-in short list: common print_error codes, in English like Bambu's own list in both languages ("" = not
 // on it; the full English list can be downloaded to the card). Codes from ha-bambulab's hms_en.json; the wording is shortened to fit the box.

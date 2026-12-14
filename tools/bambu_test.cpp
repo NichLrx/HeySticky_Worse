@@ -82,6 +82,9 @@ int main() {
   int n = 0;
   bambu_each(s, [&](const BambuAlert &, int) { n++; });
   assert(n == 2);
+  assert(bambu_has(s, "0300_9600_0003_0001") && !bambu_has(s, "0300_400C"));
+  merge(s, R"({"print":{"hms":[{"attr":83887360,"code":131107}]}})");  // the door closed
+  assert(!bambu_has(s, "0300_9600_0003_0001") && bambu_has(s, "0500_0500_0002_0023"));
   merge(s, R"({"print":{"hms":[]}})");
 
   // the full list on the card: every code in data/bambu_errors_en.txt is found, a missing one is not
