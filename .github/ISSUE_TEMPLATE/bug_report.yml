@@ -1,0 +1,45 @@
+name: Bug report
+description: Something on the Sticky, the phone setup page or HeySticky Helper doesn't work.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **Tip:** the quickest way to report a bug is on the Sticky: open **Settings → Report a bug**, hold the top button and say what went wrong. It fills in an issue with the Sticky's state for you.
+
+        Found a security problem? Please don't report it here: see [SECURITY.md](https://github.com/TaDuy2005/heysticky/blob/main/SECURITY.md).
+  - type: input
+    id: version
+    attributes:
+      label: HeySticky version
+      description: On the Sticky, **Settings → About**.
+      placeholder: "1.5.1"
+    validations:
+      required: true
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to make it happen
+      placeholder: |
+        1. Open To-do
+        2. Hold the top button and say "..."
+        3. ...
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What you expected
+    validations:
+      required: true
+  - type: textarea
+    id: extra
+    attributes:
+      label: Photo and log
+      description: A photo of the screen, and the crash log if there is one (on the phone setup page, **Report a bug → Download log**). Drag files in here.

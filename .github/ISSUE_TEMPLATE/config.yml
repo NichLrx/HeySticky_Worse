@@ -1,0 +1,6 @@
+# Blank issues stay on: the Sticky's Report a bug opens issues/new with the title and text filled in (report.h).
+blank_issues_enabled: true
+contact_links:
+  - name: Report a security problem
+    url: https://github.com/TaDuy2005/heysticky/security/advisories/new
+    about: Please report security problems privately, not in a public issue.

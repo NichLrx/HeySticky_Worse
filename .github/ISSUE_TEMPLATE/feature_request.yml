@@ -1,0 +1,30 @@
+name: Feature request
+description: An idea for something new, or a change to something that exists.
+labels: [enhancement]
+body:
+  - type: checkboxes
+    id: roadmap
+    attributes:
+      label: Before you start
+      options:
+        - label: I checked [ROADMAP.md](https://github.com/TaDuy2005/heysticky/blob/main/ROADMAP.md) and the open issues, and this isn't there yet.
+          required: true
+  - type: textarea
+    id: problem
+    attributes:
+      label: What problem would it solve?
+      description: What you're trying to do, and what gets in the way today.
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: Your idea
+      description: How it could work. HeySticky's screen is a dashboard; input comes from voice and the phone, not typing on the Sticky.
+    validations:
+      required: true
+  - type: textarea
+    id: extra
+    attributes:
+      label: Anything else
+      description: Sketches, photos, or a similar feature elsewhere.

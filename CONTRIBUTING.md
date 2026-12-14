@@ -19,6 +19,8 @@ If you open an [issue](https://github.com/TaDuy2005/heysticky/issues) yourself, 
 
 Please search the open issues first, in case it's already reported.
 
+**Found a security problem?** Don't open an issue: report it privately as described in [SECURITY.md](SECURITY.md).
+
 ## Suggesting a feature
 
 Check [ROADMAP.md](ROADMAP.md) first: it may already be planned. If not, open an issue that describes the problem
