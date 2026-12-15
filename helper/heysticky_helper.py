@@ -37,7 +37,7 @@ CLI_TIMEOUT_S = 25
 USAGE_CMD_EVERY_S = 300  # `claude -p /usage` (the fallback) at most this often
 CH343 = (6790, 21971)    # 1A86:55D3, the Sticky's USB-serial chip
 USB_POLL_S = 2           # calibration knob: how often the cable link asks the Sticky whether it wants a reading
-OFFER_AGAIN_S = 600      # calibration knob: after Cancel (or no tap), how long before that Sticky is offered pairing again
+OFFER_AGAIN_S = 600      # calibration knob: after Cancel (or no tap), how long before that Sticky is offered pairing again (opening AI Usage again skips it)
 BIN_DIRS = [os.path.join(HOME, ".local/bin"), os.path.join(HOME, ".claude/local"), "/opt/homebrew/bin", "/usr/local/bin",
             os.path.join(HOME, ".npm-global/bin"), os.path.join(HOME, ".bun/bin"), os.path.join(HOME, ".volta/bin")]
 
@@ -527,7 +527,14 @@ def offer(p: Port, path: str, chip: str, declined: dict) -> bool:
     a thread now owns the port until it is answered (the cable loop skips a port it can't lock)."""
     who = chip or path
     if time.time() - declined.get(who, 0) < OFFER_AGAIN_S:
-        return False
+        # Still waiting after Cancel / no tap, unless AI Usage was opened again on the Sticky since (older firmware: no
+        # answer, the wait stands).
+        p.drain()
+        p.send("HEYSTICKY REOPENED?")
+        if p.wait("HEYSTICKY REOPENED", 1) != "HEYSTICKY REOPENED 1":
+            return False
+        declined.pop(who, None)
+        log(f"usb {os.path.basename(path)}: AI Usage opened again on the Sticky; asking now")
     key = secrets.token_hex(32)
     p.drain()
     p.send(pair_line(key))

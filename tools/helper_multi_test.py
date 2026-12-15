@@ -72,9 +72,16 @@ declined = {}
 h.offer_wait(FakePort("HEYSTICKY HELLO 1.5.1 x"), "/dev/x", A, "k", declined)  # no tap in 90 s
 assert A in declined
 
-# cancelled a minute ago: no offer is even sent
+# cancelled a minute ago: no offer is sent, only the question whether AI Usage was opened again (older firmware: silent)
 p = FakePort()
-assert h.offer(p, "/dev/x", A, {A: time.time() - 60}) is False and p.sent == []
+assert h.offer(p, "/dev/x", A, {A: time.time() - 60}) is False and p.sent == ["HEYSTICKY REOPENED?"]
+p = FakePort("HEYSTICKY REOPENED 0")
+assert h.offer(p, "/dev/x", A, {A: time.time() - 60}) is False and p.sent == ["HEYSTICKY REOPENED?"]
+# ...opened again: the wait is skipped and the offer goes out now
+p = FakePort("HEYSTICKY HELLO 1.5.1 x", "HEYSTICKY REOPENED 1")
+declined = {A: time.time() - 60}
+assert h.offer(p, "/dev/x", A, declined) is True and declined == {} and p.sent[0] == "HEYSTICKY REOPENED?"
+assert p.sent[1].startswith("HEYSTICKY PAIR ")
 # ...but after OFFER_AGAIN_S it is, and a thread now waits on the port for the tap
 p = FakePort()
 declined = {A: time.time() - h.OFFER_AGAIN_S - 1}

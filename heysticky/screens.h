@@ -1044,7 +1044,7 @@ inline void on_touch_up(int16_t x0, int16_t y0, int16_t x1, int16_t y1) {
       else if (t == 1) { hw_beep(); open_notes(); }
       else if (t == 2) { hw_beep(); show(SCR_SETTINGS); }
       else if (t == 3) { hw_beep(); open_library(); }
-      else if (t == 4) { hw_beep(); open_usage(); }
+      else if (t == 4) { hw_beep(); g_usReopened = true; open_usage(); }
       else if (t == 5) { hw_beep(); open_bambu(); }
       return;
     }
@@ -1187,6 +1187,7 @@ inline void screens_loop() {
   }
   if (g_usOpenReq) {  // Add a Mac on the phone page; already on AI Usage (or its pairing screens): stay
     g_usOpenReq = false;
+    g_usReopened = true;
     if (!us_screen(g_screen)) open_usage();
   }
   if (g_redraw) {
