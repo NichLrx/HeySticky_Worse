@@ -75,15 +75,19 @@ def raster(font, ch, shift):
     return img.crop(box), l - k, t - base // SS, r - l, b - t
 
 
-def stem(img):
-    """Left stroke widths at 50, 70 and 90 % of the glyph's height (rows with ink only)."""
-    out = []
+def stem(img, right=False):
+    """Left stroke widths at 50, 70 and 90 % of the glyph's height (rows with ink only); with right, the right ones too
+    (the stem of d, u, q is on the right: judged by its left bowl alone, it came out 1 px)."""
+    out, rw, ends = [], [], set()
     for f in (0.5, 0.7, 0.9):
         y = min(int(img.height * f), img.height - 1)
-        row = "".join("1" if img.getpixel((x, y)) else "0" for x in range(img.width)).lstrip("0")
+        full = "".join("1" if img.getpixel((x, y)) else "0" for x in range(img.width))
+        row = full.strip("0")
         if row:
             out.append(len(row) - len(row.lstrip("1")))
-    return out
+            rw.append(len(row) - len(row.rstrip("1")))
+            ends.add(len(full.rstrip("0")))
+    return out + rw if right and len(ends) == 1 else out  # the right side counts only when it is a straight stem (not B, D, R)
 
 
 def vlw(style, size, chars):
@@ -101,7 +105,7 @@ def vlw(style, size, chars):
         if ch == " ":
             records.append(struct.pack(">7i", ord(ch), 0, 0, space_adv, 0, 0, 0))
             continue
-        best = min(SHIFTS, key=lambda sh: (sum(abs(w - target) for w in stem(raster(big, ch, sh)[0])), sh))
+        best = min(SHIFTS, key=lambda sh: (sum(abs(w - target) for w in stem(raster(big, ch, sh)[0], True)), sh))
         img, x0, y0, w, h = raster(big, ch, best)
         adv = round(font.getlength(ch))
         assert w <= 255 and h <= 255 and adv <= 255 and -128 <= x0 <= 127, (ch, w, h, adv, x0)
