@@ -59,7 +59,7 @@ int main() {
   assert(bambu_alert(s).level == BB_OK);
   merge(s, R"({"print":{"hms":[{"attr":50331904,"code":196615},{"attr":201327360,"code":196619}]}})");  // common + "inspecting"
   BambuAlert a = bambu_alert(s);
-  assert(s.hmsN == 1 && a.level == BB_WARN && !strcmp(a.code, "0300_0100_0003_0007") && !*bambu_text(a));
+  assert(s.hms.size() == 1 && a.level == BB_WARN && !strcmp(a.code, "0300_0100_0003_0007") && !*bambu_text(a));
   assert(!strcmp(bambu_alert_title(a), "Warning"));
   merge(s, R"({"print":{"hms":[{"attr":50331904,"code":196615},{"attr":"117440768","code":"65543"}]}})");  // + fatal
   a = bambu_alert(s);
@@ -72,7 +72,7 @@ int main() {
   merge(s, R"({"print":{"mc_percent":66}})");  // a partial report keeps the error
   assert(bambu_alert(s).err == 0x07FF8011);
   merge(s, R"({"print":{"print_error":0,"hms":[]}})");
-  assert(bambu_alert(s).level == BB_OK && s.hmsN == 0);
+  assert(bambu_alert(s).level == BB_OK && s.hms.empty());
   // a closed (or hidden) error must not hide the warning behind it: the P2S's 0500_0500_0002_0023 and the open door
   merge(s, R"({"print":{"hms":[{"attr":83887360,"code":131107},{"attr":50370048,"code":196609}]}})");
   assert(!strcmp(bambu_alert(s).code, "0500_0500_0002_0023"));
@@ -99,6 +99,23 @@ int main() {
   }
   merge(s, R"({"print":{"print_error":0,"hms":[]}})");
   merge(s, R"({"print":{"hms":[]}})");
+
+  // every warning is kept (no fixed 4), so the badge and 09h show them all
+  merge(s, R"({"print":{"hms":[{"attr":1,"code":196609},{"attr":2,"code":196609},{"attr":3,"code":196609},)"
+           R"({"attr":4,"code":196609},{"attr":5,"code":196609},{"attr":6,"code":65537}]}})");
+  assert(s.hms.size() == 6 && bambu_alerts(s, [](const BambuAlert &) { return false; }).size() == 6);
+  assert(bambu_alerts(s, [](const BambuAlert &) { return false; })[0].level == BB_ERROR);  // the fatal one first
+  merge(s, R"({"print":{"hms":[]}})");
+
+  // 09h pages: top 128, gap 16, all on one page down to 784, else each page ends above 742
+  using P = std::vector<int>;
+  assert(bambu_pages({}, 128, 16, 784, 742) == P{0});
+  assert(bambu_pages({102, 102, 102, 102, 102}, 128, 16, 784, 742) == P{0});  // 5 short cards fit (ends at 718)
+  assert(bambu_pages({180, 180, 180}, 128, 16, 784, 742) == P{0});            // ends at 716
+  assert(bambu_pages({180, 180, 180, 180}, 128, 16, 784, 742) == (P{0, 3}));  // 4th starts page 2
+  assert(bambu_pages({180, 180, 180, 102}, 128, 16, 784, 742) == (P{0, 3}));  // 716 + 16 + 102 = 834 is past 784
+  assert(bambu_pages({180, 180, 180, 180, 180, 180, 180}, 128, 16, 784, 742) == (P{0, 3, 6}));
+  assert(bambu_pages({900, 900}, 128, 16, 784, 742) == (P{0, 1}));  // a card taller than a page still gets one
 
   // Bambu's list for one printer model (e.bambulab.com/query.php), in its own format
   {

@@ -20,6 +20,7 @@ struct BambuTray {
   char type[10] = "";  // "PLA", "PETG"…; "" = empty slot
 };
 
+constexpr size_t BAMBU_HMS_MAX = 64;  // only a guard against a broken report: a printer has a handful at most
 struct BambuState {
   char state[10] = "";  // print.gcode_state: IDLE PREPARE SLICING RUNNING PAUSE FINISH FAILED (INIT, OFFLINE)
   int stage = -1;       // print.stg_cur, the step while preparing or paused
@@ -33,8 +34,8 @@ struct BambuState {
   BambuTray tray[4];
   int air = -1;         // print.device.airduct.modeCur: 0 cooling, 1 heating (P2S, H2 series)
   uint32_t err = 0;     // print.print_error, 0 = none (0x07008006 is "0700_8006")
-  struct Hms { uint32_t attr, code; } hms[4];  // print.hms: the printer's active warnings (it sends the whole list)
-  int hmsN = 0;
+  struct Hms { uint32_t attr, code; };
+  std::vector<Hms> hms;  // print.hms: every active warning the printer reports (it sends the whole list)
 };
 
 // Numbers come as numbers or strings ("humidity": "4", "temp": "26.3").
@@ -89,12 +90,12 @@ inline void bambu_merge(BambuState &s, JsonObjectConst p) {
   double n;
   if (bambu_num(p["print_error"], n)) s.err = uint32_t(n);
   if (p["hms"].is<JsonArrayConst>()) {
-    s.hmsN = 0;
+    s.hms.clear();
     for (JsonObjectConst h : p["hms"].as<JsonArrayConst>()) {
       double a, c;
-      if (s.hmsN == 4 || !bambu_num(h["attr"], a) || !bambu_num(h["code"], c)) continue;
+      if (s.hms.size() == BAMBU_HMS_MAX || !bambu_num(h["attr"], a) || !bambu_num(h["code"], c)) continue;
       if (uint32_t(a) == 0x0C000300 && uint32_t(c) == 0x0003000B) continue;  // "Inspecting the first layer": progress
-      s.hms[s.hmsN++] = {uint32_t(a), uint32_t(c)};
+      s.hms.push_back({uint32_t(a), uint32_t(c)});
     }
   }
 
@@ -212,8 +213,8 @@ template <class F> inline void bambu_each(const BambuState &s, F f) {
     snprintf(a.code, sizeof a.code, "%04X_%04X", unsigned(s.err >> 16), unsigned(s.err & 0xFFFF));
     f(a, 0);
   }
-  for (int i = 0; i < s.hmsN; i++) {
-    const uint32_t at = s.hms[i].attr, c = s.hms[i].code;
+  for (const BambuState::Hms &h : s.hms) {
+    const uint32_t at = h.attr, c = h.code;
     int sev = int(c >> 16);
     if (sev < 1 || sev > 4) sev = 3;
     BambuAlert a;
@@ -240,6 +241,20 @@ template <class Skip> inline std::vector<BambuAlert> bambu_alerts(const BambuSta
   std::vector<BambuAlert> out;
   for (const auto &x : v) out.push_back(x.second);
   return out;
+}
+// 09h pages: the first card of each page, for cards h[] tall stacked from top with gap between. All on one page if
+// they reach no lower than bottom; otherwise each page ends above paged (room for the "1/2" counter).
+inline std::vector<int> bambu_pages(const std::vector<int> &h, int top, int gap, int bottom, int paged) {
+  std::vector<int> starts{0};
+  int y = top;
+  for (const int x : h) y += x + gap;
+  if (y - gap <= bottom) return starts;
+  y = top;
+  for (int i = 0; i < int(h.size()); i++) {
+    if (y + h[i] > paged && i != starts.back()) { starts.push_back(i); y = top; }  // a card always starts a page
+    y += h[i] + gap;
+  }
+  return starts;
 }
 inline bool bambu_has(const BambuState &s, const char *code) {  // the printer still reports this alert
   bool on = false;

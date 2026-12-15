@@ -789,6 +789,7 @@ inline bool scrolls(int d) {  // d = +1 next / later, -1 previous / earlier; fal
     if (g_usPage != before) { draw_screen(); ui_partial(0, 0, display.width(), display.height()); }
   }
   else if (g_screen == SCR_RDFONT) loop_page(g_rdFontPage, rdfont_pages(), d);
+  else if (g_screen == SCR_BBLIST) loop_page(g_bbListPage, bb_list_pages(), d);
   else if (g_screen == SCR_BOOK && g_menu) { hw_beep(); g_menu = false; g_redraw = true; }  // any move closes the menu
   else if (g_screen == SCR_BOOK) book_turn(d);
   else return false;
@@ -807,7 +808,8 @@ inline void back() {
   else if (g_screen == SCR_RDFONT) { hw_beep(); font_back(); }
   else if (g_screen == SCR_LIBRARY || g_screen == SCR_RDNOSD) { rd::close(); go(SCR_APPS); }
 }
-inline bool scroll_screen() { return g_screen == SCR_NOTE || g_screen == SCR_FILES || g_screen == SCR_BOOK || g_screen == SCR_USAGE; }  // UP / DOWN scroll (book: turn pages; AI Usage: Claude / Codex)
+inline bool scroll_screen() { return g_screen == SCR_NOTE || g_screen == SCR_FILES || g_screen == SCR_BOOK || g_screen == SCR_USAGE ||
+                                     (g_screen == SCR_BBLIST && bb_list_pages() > 1); }  // 09h: one page = DOWN goes back  // UP / DOWN scroll (book: turn pages; AI Usage: Claude / Codex)
 inline void button_down() { if (scroll_screen()) scrolls(1); else back(); }
 inline void button_up() { if (scroll_screen()) scrolls(-1); else if (g_screen == SCR_HOME) go(SCR_APPS); else if (g_screen == SCR_APPS) go(SCR_APPS2); }
 // Home asks first (02j) instead of losing a changed deadline.
@@ -1107,6 +1109,7 @@ inline void on_touch_up(int16_t x0, int16_t y0, int16_t x1, int16_t y1) {
       } else if (!g_bbPop.level && bb_picture_hit(x0, y0) && !bb_alerts(bambu_now()).empty()) {  // 09g: the badge opens 09h
         hw_beep();
         bb_ack_all();
+        g_bbListPage = 0;
         show(SCR_BBLIST);
       }
       return;

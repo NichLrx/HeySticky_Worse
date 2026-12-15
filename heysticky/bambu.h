@@ -402,7 +402,7 @@ inline void bb_list_set(char *list, const String &model) {  // swap in a list, o
 // The worker, every 250 ms: fetch when 09 asks or a print runs, drop when the print is over and nothing is reported.
 inline void bb_list_tend() {
   xSemaphoreTake(g_bbLock, portMAX_DELAY);
-  const bool busy = bb_busy(g_bb), alerts = g_bb.err || g_bb.hmsN, loaded = g_bbList, other = loaded && g_bbListModel != bb_model();
+  const bool busy = bb_busy(g_bb), alerts = g_bb.err || !g_bb.hms.empty(), loaded = g_bbList, other = loaded && g_bbListModel != bb_model();
   xSemaphoreGive(g_bbLock);
   if (other) bb_list_set(nullptr, "");  // another printer was chosen
   if (!g_bbList && !g_bbTextFail && (g_bbListWant || (g_bbSeen && busy))) {

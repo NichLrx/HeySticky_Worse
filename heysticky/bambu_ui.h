@@ -225,34 +225,51 @@ inline void bb_ack_all() {  // 09h seen: these don't pop up again on 09 while th
   g_bbPop = BambuAlert();
 }
 
-// 09h: the alerts the printer still reports, errors first, as cards. Always upright, like 09d. More than fit: "+N more".
+// 09h / 09h1: the alerts the printer still reports, errors first, as cards; pages turned with up / down (or a drag).
+// Always upright, like 09d.
+constexpr int BBL_TOP = 128, BBL_GAP = 16, BBL_BOTTOM = 784, BBL_PAGED = 742;  // PAGED: above the "1/2" counter
+inline int g_bbListPage = 0;  // opening 09h starts at the first page
+struct BbCard { BambuAlert a; String msg; int h; };
+inline std::vector<BbCard> bb_cards() {
+  std::vector<BbCard> v;
+  for (const BambuAlert &a : bb_alerts(bambu_now())) {
+    const String msg = bb_alert_msg(a);
+    v.push_back({a, msg, 16 + 34 + 10 + 26 * ui_wrap(F_R20, msg, 56, 0, 368, 26, 4, AL_LEFT, false) + 16});
+  }
+  return v;
+}
+inline std::vector<int> bb_card_pages(const std::vector<BbCard> &c) {
+  std::vector<int> h;
+  for (const BbCard &x : c) h.push_back(x.h);
+  return bambu_pages(h, BBL_TOP, BBL_GAP, BBL_BOTTOM, BBL_PAGED);
+}
+inline int bb_list_pages() { return bb_card_pages(bb_cards()).size(); }
+
 inline void draw_bb_list() {
   if (display.getRotation() != 1) display.setRotation(1);
-  const std::vector<BambuAlert> all = bb_alerts(bambu_now());
+  const std::vector<BbCard> cards = bb_cards();
+  const std::vector<int> starts = bb_card_pages(cards);
+  const int pages = starts.size();
+  g_bbListPage = constrain(g_bbListPage, 0, pages - 1);  // alerts ended: never past the last page
   display.fillScreen(PAPER);
   ui_status_bar(ui_battery_pct());
-  ui_topbar(TR("Warnings", "Cảnh báo"), String(all.size()));
-  constexpr int BOTTOM = 784, MORE = 42;  // the "+N more" line under the last card
-  int y = 128;
-  size_t i = 0;
-  for (; i < all.size(); i++) {
-    const BambuAlert &a = all[i];
-    const String msg = bb_alert_msg(a);
-    const int lines = ui_wrap(F_R20, msg, 56, 0, 368, 26, 4, AL_LEFT, false), h = 16 + 34 + 10 + 26 * lines + 16;
-    if (y + h > BOTTOM - (i + 1 < all.size() ? MORE : 0)) break;
-    ui_card(40, y, 400, h, 12, 2);
-    const bool err = a.level == BB_ERROR;
-    const char *lv = bambu_alert_title(a);
+  ui_topbar(TR("Warnings", "Cảnh báo"), String(cards.size()));
+  const int end = g_bbListPage + 1 < pages ? starts[g_bbListPage + 1] : int(cards.size());
+  int y = BBL_TOP;
+  for (int i = starts[g_bbListPage]; i < end; i++) {
+    const BbCard &c = cards[i];
+    ui_card(40, y, 400, c.h, 12, 2);
+    const bool err = c.a.level == BB_ERROR;
+    const char *lv = bambu_alert_title(c.a);
     const int pw = ui_width(F_B20, lv) + 24;
     if (err) display.fillRoundRect(56, y + 16, pw, 34, 8, INK);
     else ui_card(56, y + 16, pw, 34, 8, 2);
     ui_text(F_B20, lv, 68, y + 20, 26, AL_LEFT, err ? PAPER : INK, err ? INK : PAPER);
-    ui_text(F_B20, a.code, 56 + pw + 10, y + 20, 26);
-    ui_wrap(F_R20, msg, 56, y + 60, 368, 26, 4);
-    y += h + 16;
+    ui_text(F_B20, c.a.code, 56 + pw + 10, y + 20, 26);
+    ui_wrap(F_R20, c.msg, 56, y + 60, 368, 26, 4);
+    y += c.h + BBL_GAP;
   }
-  if (i < all.size())
-    ui_text(F_R20, String("+") + int(all.size() - i) + TR(" more in Bambu Handy", " nữa trong Bambu Handy"), 240, BOTTOM - 30, 26, AL_CENTER);
+  if (pages > 1) ui_page_counter(String(g_bbListPage + 1) + "/" + pages);
 }
 
 // 09f / 09f1 / 09f2: a new warning or error pops up in front of the screen until Done or until it ends (door closed).
