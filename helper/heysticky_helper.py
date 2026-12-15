@@ -451,8 +451,19 @@ class Port:
                 pass
         termios.tcdrain(self.fd)
 
-    def wait(self, prefix: str, secs: float) -> str | None:
-        """The first line starting with prefix within secs (the Sticky's own log lines are skipped)."""
+    def drain(self) -> None:
+        """Drop what is waiting. The Sticky can't read the cable while its screen redraws (a few seconds), so an answer
+        to an earlier question can arrive late: it must not be read as the answer to the next one."""
+        while select.select([self.fd], [], [], 0.05)[0]:
+            try:
+                if not os.read(self.fd, 4096):
+                    break
+            except BlockingIOError:
+                break
+        self.buf = b""
+
+    def wait(self, prefix: str | tuple[str, ...], secs: float) -> str | None:
+        """The first line starting with prefix (or one of them) within secs; every other line is skipped."""
         end = time.time() + secs
         while time.time() < end:
             if select.select([self.fd], [], [], 0.2)[0]:
@@ -518,8 +529,9 @@ def offer(p: Port, path: str, chip: str, declined: dict) -> bool:
     if time.time() - declined.get(who, 0) < OFFER_AGAIN_S:
         return False
     key = secrets.token_hex(32)
+    p.drain()
     p.send(pair_line(key))
-    answer = p.wait("HEYSTICKY ", 2) or ""
+    answer = p.wait(("HEYSTICKY NOTOPEN", "HEYSTICKY BAD"), 2) or ""  # nothing back: the question is up
     if answer == "HEYSTICKY NOTOPEN":  # not on AI Usage: nothing shows, ask again on the next round
         return False
     if answer:
@@ -532,7 +544,7 @@ def offer(p: Port, path: str, chip: str, declined: dict) -> bool:
 
 def offer_wait(p: Port, path: str, chip: str, key: str, declined: dict) -> None:
     try:
-        answer = p.wait("HEYSTICKY ", 90) or ""
+        answer = p.wait(("HEYSTICKY PAIRED", "HEYSTICKY CANCELLED", "HEYSTICKY NOTOPEN"), 90) or ""
     except (OSError, termios.error):
         answer = ""
     finally:
@@ -540,6 +552,8 @@ def offer_wait(p: Port, path: str, chip: str, key: str, declined: dict) -> None:
     if answer == "HEYSTICKY PAIRED":
         update_config(lambda cfg: remember(cfg, chip, key))
         log(f"usb {os.path.basename(path)}: paired")
+    elif answer == "HEYSTICKY NOTOPEN":  # it answered late: the question never showed, so ask again next round
+        log(f"usb {os.path.basename(path)}: the Sticky was busy and isn't asking yet; asking again")
     else:
         declined[chip or path] = time.time()
         log(f"usb {os.path.basename(path)}: " + ("cancelled" if answer == "HEYSTICKY CANCELLED" else "no answer")
