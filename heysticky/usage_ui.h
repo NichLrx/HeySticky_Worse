@@ -389,7 +389,7 @@ inline void draw_integ() {
   }
 }
 
-// 04n1: the Wi-Fi Mode tip from the phone page, centred over 04n, with OK.
+// 04n1: the Wi-Fi Mode tip from the phone page, centred over 04n (text left-aligned), with OK.
 inline void draw_integ_info() {
   draw_integ();
   const String head = TR("Wi-Fi Mode", "Chế độ Wi-Fi");
@@ -398,13 +398,13 @@ inline void draw_integ_info() {
                            TR("Wi-Fi may not work on office, school or guest networks. Use the cable there.",
                               "Wi-Fi có thể không dùng được trên mạng văn phòng, trường học hoặc mạng khách. Hãy dùng cáp ở đó.")};
   int lines[2];
-  for (int i = 0; i < 2; i++) lines[i] = ui_wrap(F_R25, paras[i], 63, 0, 354, 33, 7, AL_CENTER, false);
+  for (int i = 0; i < 2; i++) lines[i] = ui_wrap(F_R25, paras[i], 63, 0, 354, 33, 7, AL_LEFT, false);
   const int bodyH = 33 * (lines[0] + 1 + lines[1]);  // a blank line between the two
   const int h = 28 + 42 + 12 + bodyH + 24 + 72 + 20, y = (H - h) / 2;
   ui_card(40, y, 400, h, 16, 3);
   ui_text(F_X32, head, W / 2, y + 28, 42, AL_CENTER);
   int ty = y + 82;
-  for (int i = 0; i < 2; i++) ty += 33 * (ui_wrap(F_R25, paras[i], 63, ty, 354, 33, 7, AL_CENTER) + 1);
+  for (int i = 0; i < 2; i++) ty += 33 * (ui_wrap(F_R25, paras[i], 63, ty, 354, 33, 7) + 1);
   const int by = y + h - 20 - 72;
   ui_button(60, by, 360, 72, true, nullptr, "OK");
   g_inOk = {60, by, 360, 72};
