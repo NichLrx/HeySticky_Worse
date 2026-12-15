@@ -108,6 +108,10 @@ int main() {
   assert(us_slot_for(m, "C.local") == 2);
   m[1] = UsMac();
   assert(us_slot_for(m, "D.local") == 1);   // a gap after an unpair is reused
+  assert(us_next_mac(m, 0) == 2 && us_next_mac(m, 2) == 0);  // "Read from" skips the gap and goes round
+  assert(us_next_mac(m, -1) == 0 && us_next_mac(m, 1) == 2);  // none picked yet / the picked one was unpaired
+  UsMac none[US_MACS];
+  assert(us_next_mac(none, 0) == -1);
   char js2[512];
   assert(us_mac_json(m[2], js2, sizeof js2) > 0);
   UsMac back;

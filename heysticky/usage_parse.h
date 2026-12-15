@@ -132,6 +132,14 @@ inline int us_slot_for(const UsMac m[US_MACS], const char *host) {
   return free >= 0 ? free : oldest;
 }
 
+inline int us_next_mac(const UsMac m[US_MACS], int cur) {  // 04n2 "Read from" tap: the next paired Mac after cur, round; -1 none
+  for (int k = 1; k <= US_MACS; k++) {
+    const int i = ((cur + k) % US_MACS + US_MACS) % US_MACS;
+    if (us_used(m[i])) return i;
+  }
+  return -1;
+}
+
 inline long us_next_seq(const UsMac m[US_MACS]) {
   long s = 0;
   for (int i = 0; i < US_MACS; i++) if (us_used(m[i]) && m[i].seq > s) s = m[i].seq;
