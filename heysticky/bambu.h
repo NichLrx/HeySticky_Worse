@@ -95,11 +95,8 @@ inline bool bb_keep_token(const std::string &token) {
 // Reply to the phone: {"r":"ok"} signed in, "code" / "tfa" a code is needed, "wrong", "err" (+ code).
 inline void bb_answer(JsonDocument &a, BambuLogin r, int code, const std::string &token) {
   if (r == BL_TOKEN) a["r"] = bb_keep_token(token) ? "ok" : "err";
-  else if (r == BL_CODE) {
-    String out;  // Bambu sends the code by email when asked
-    bb_http(String(BB_API) + "/v1/user-service/user/sendemail/code", "{\"email\":\"" + g_bbMail + "\",\"type\":\"codeLogin\"}", out, false);
-    a["r"] = "code";
-  } else if (r == BL_TFA) a["r"] = "tfa";
+  else if (r == BL_CODE) a["r"] = "code";  // the password login already emailed it: asking again sends a second one
+  else if (r == BL_TFA) a["r"] = "tfa";
   else if (r == BL_WRONG) a["r"] = "wrong";
   else { a["r"] = "err"; a["code"] = code; }
 }
