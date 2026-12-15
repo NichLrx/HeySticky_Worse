@@ -106,6 +106,7 @@ inline String g_usReplace;           // the other Mac that offer would drop (all
 inline volatile bool g_usAsk = false;
 inline uint32_t g_usAskAt = 0;
 inline bool g_usPairOpen = false;    // 10d or 10 is on screen: only then is an offer taken
+inline bool g_usReopened = false;    // AI Usage opened since the last offer was answered: the helper skips its 10-min wait
 
 // Cable link: the worker sets g_usWant and waits; the helper's next WANT? gets a yes, then its USAGE line lands here.
 inline SemaphoreHandle_t g_usLock = nullptr;
@@ -160,6 +161,10 @@ inline void us_usage_line(const char *line) {
 inline void us_serial_line(const char *line) {
   if (!strcmp(line, "HEYSTICKY?")) {  // the chip ID lets one Mac's helper keep a key per Sticky
     Serial.printf("HEYSTICKY HELLO %s %012llx\n", FW_VERSION, (unsigned long long)ESP.getEfuseMac());
+    return;
+  }
+  if (!strcmp(line, "HEYSTICKY REOPENED?")) {  // asked during the helper's wait after Cancel / no tap
+    Serial.println(g_usReopened ? "HEYSTICKY REOPENED 1" : "HEYSTICKY REOPENED 0");
     return;
   }
   if (!strncmp(line, "HEYSTICKY WANT? ", 16)) return us_want_line(line);
@@ -242,6 +247,7 @@ inline void us_pair_answer(bool yes) {
   }
   Serial.println(yes ? "HEYSTICKY PAIRED" : "HEYSTICKY CANCELLED");
   g_usAsk = false;
+  g_usReopened = false;
 }
 
 // m: a copy of slot i (the worker's); a fresh address is written back to the slot if it still holds that Mac.
