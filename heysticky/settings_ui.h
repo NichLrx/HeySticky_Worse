@@ -27,12 +27,11 @@ inline int srow_at(int y, int h, int n) {  // row index under y, or -1
 }
 
 // ---------- 04 Settings ----------
-enum SetRow : uint8_t { SR_ROTATE, SR_SOUND, SR_LANG, SR_INTEG, SR_WEB, SR_CONFIG, SR_UPDATE, SR_BUG, SR_ABOUT, SR_COUNT };
+enum SetRow : uint8_t { SR_CONFIG, SR_ROTATE, SR_SOUND, SR_LANG, SR_INTEG, SR_WEB, SR_UPDATE, SR_BUG, SR_ABOUT, SR_COUNT };
 inline const struct { const Icon *icon; const char *label, *vi; } SET_ROWS[SR_COUNT] = {
-  {&ICON_SET_ROTATE, "Lock rotate", "Khóa xoay"}, {&ICON_SET_SOUND, "Sound", "Âm thanh"},
+  {&ICON_SET_CONFIG, "Configuration", "Cấu hình"}, {&ICON_SET_ROTATE, "Lock rotate", "Khóa xoay"}, {&ICON_SET_SOUND, "Sound", "Âm thanh"},
   {&ICON_SET_LANG, "Language & Font", "Ngôn ngữ & Phông"}, {&ICON_SET_PLUG, "Integration", "Tích hợp"},
-  {&ICON_SET_WEB, "Web setup", "Cài đặt qua web"}, {&ICON_SET_CONFIG, "Configuration", "Cấu hình"},
-  {&ICON_SET_UPDATE, "Software Update", "Cập nhật phần mềm"}, {&ICON_SET_BUG, "Report a bug", "Báo lỗi"}, {&ICON_SET_ABOUT, "About", "Thông tin"},
+  {&ICON_SET_WEB, "Web setup", "Cài đặt qua web"}, {&ICON_SET_UPDATE, "Software Update", "Cập nhật phần mềm"}, {&ICON_SET_BUG, "Report a bug", "Báo lỗi"}, {&ICON_SET_ABOUT, "About", "Thông tin"},
 };
 
 // Lock rotate (key rotlock, off by default): the Bambu Lab screen stays portrait instead of following the IMU.
