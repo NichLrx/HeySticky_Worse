@@ -448,7 +448,7 @@ inline Screen settings_parent() {  // DOWN / swipe right goes up one level
     case SCR_FILES: return SCR_SDCARD;
     case SCR_SYSLANG: case SCR_USERFONT: return SCR_LANGFONT;
     case SCR_BUGREVIEW: return SCR_BUGNEW;
-    case SCR_INTINFO: case SCR_INTRM: return SCR_INTEG;
+    case SCR_INTRM: return SCR_INTEG;
     case SCR_BUGGH: case SCR_BUGMAIL: return g_bugBody.length() ? SCR_BUGREVIEW : SCR_BUGNEW;  // the AI's report stays
     default: return SCR_SETTINGS;  // Configuration, About, Web setup
   }
@@ -833,6 +833,7 @@ inline bool scrolls(int d) {  // d = +1 next / later, -1 previous / earlier; fal
   return true;
 }
 inline void back() {
+  if (g_screen == SCR_INTINFO) return;  // 04n1: only its OK closes it
   if (g_screen == SCR_FILES && g_dir != "/") { g_dir = sd_parent(g_dir); g_filesTop = 0; sd_dir_scan(); go(SCR_FILES); }  // up one folder
   else if (settings_screen(g_screen)) go(settings_parent());
   else if (g_screen == SCR_APPS || g_screen == SCR_NOSD || g_screen == SCR_TODO || g_screen == SCR_NOTES) go(g_screen == SCR_APPS ? SCR_HOME : SCR_APPS);
