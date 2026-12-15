@@ -85,6 +85,19 @@ int main() {
   assert(bambu_has(s, "0300_9600_0003_0001") && !bambu_has(s, "0300_400C"));
   merge(s, R"({"print":{"hms":[{"attr":83887360,"code":131107}]}})");  // the door closed
   assert(!bambu_has(s, "0300_9600_0003_0001") && bambu_has(s, "0500_0500_0002_0023"));
+  // 09g / 09h: the count and the list, worst first, internal ones left out
+  merge(s, R"({"print":{"print_error":50348044,"hms":[{"attr":50370048,"code":196609},{"attr":117609984,"code":131074},{"attr":83887360,"code":131107}]}})");
+  {
+    const auto internal = [](const BambuAlert &x) { return !strcmp(x.code, "0500_0500_0002_0023"); };
+    const std::vector<BambuAlert> v = bambu_alerts(s, internal);
+    assert(v.size() == 3);
+    assert(!strcmp(v[0].code, "0300_400C") && v[0].level == BB_ERROR);           // print_error first
+    assert(!strcmp(v[1].code, "0702_9600_0002_0002") && v[1].level == BB_ERROR); // then serious
+    assert(!strcmp(v[2].code, "0300_9600_0003_0001") && v[2].level == BB_WARN);  // then common
+    assert(bambu_alerts(s, [](const BambuAlert &) { return false; }).size() == 4);
+    assert(bambu_alerts(s, [](const BambuAlert &) { return true; }).empty());
+  }
+  merge(s, R"({"print":{"print_error":0,"hms":[]}})");
   merge(s, R"({"print":{"hms":[]}})");
 
   // Bambu's list for one printer model (e.bambulab.com/query.php), in its own format

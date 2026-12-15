@@ -18,7 +18,7 @@ constexpr const char *SCR_NAME[] = {
     "home", "apps", "apps2", "websetup", "todo", "task", "date", "time", "deltask", "nosd",
     "notes", "note", "delnote", "discard",
     "library", "book", "contents", "bookerr", "rdfont", "rdnosd", "listen", "working", "review", "done", "failed",
-    "bambu", "bbwarn", "usage", "uspair", "usconfirm", "uswarn",
+    "bambu", "bbwarn", "bblist", "usage", "uspair", "usconfirm", "uswarn",
     "gswelcome", "gslang", "gsscan", "gsdone",
     "settings", "config", "temp", "about", "sdcard", "files", "update",
     "langfont", "syslang", "userfont", "sleep", "sound",

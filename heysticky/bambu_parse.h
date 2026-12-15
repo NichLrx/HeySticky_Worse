@@ -7,7 +7,9 @@
 #include <cstdlib>
 #include <cstring>
 #include <strings.h>
+#include <algorithm>
 #include <string>
+#include <vector>
 #include <ArduinoJson.h>
 #include "lang.h"
 
@@ -230,6 +232,15 @@ template <class Skip> inline BambuAlert bambu_alert(const BambuState &s, Skip sk
   return best;
 }
 inline BambuAlert bambu_alert(const BambuState &s) { return bambu_alert(s, [](const BambuAlert &) { return false; }); }
+// 09g / 09h: every alert skip() doesn't rule out, worst first (print_error, then HMS fatal, serious, common, info).
+template <class Skip> inline std::vector<BambuAlert> bambu_alerts(const BambuState &s, Skip skip) {
+  std::vector<std::pair<int, BambuAlert>> v;
+  bambu_each(s, [&](const BambuAlert &a, int r) { if (!skip(a)) v.push_back({r, a}); });
+  std::stable_sort(v.begin(), v.end(), [](const auto &x, const auto &y) { return x.first < y.first; });
+  std::vector<BambuAlert> out;
+  for (const auto &x : v) out.push_back(x.second);
+  return out;
+}
 inline bool bambu_has(const BambuState &s, const char *code) {  // the printer still reports this alert
   bool on = false;
   bambu_each(s, [&](const BambuAlert &a, int) { on |= !strcmp(a.code, code); });

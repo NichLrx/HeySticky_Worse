@@ -106,7 +106,7 @@ inline void bb_temps(const BambuState &s, const BbGeo &g, int y) {
 inline String bb_alert_msg(const BambuAlert &a) {
   if (const char *t = bambu_text(a); *t) return t;
   String text;
-  if (bb_text_kind(a.code, &text) == BB_TEXT) return text;
+  if (bb_lookup(a.code, &text) == BB_TEXT) return text;
   return TR("Not on Bambu’s list. Check Bambu Handy.", "Không có trong danh sách của Bambu. Xem trong Bambu Handy.");
 }
 
@@ -201,9 +201,58 @@ inline bool bb_acked(const char *code) { return g_bbAck.indexOf(String(' ') + co
 // turns out internal). After a failed lookup the code shows with "Check Bambu Handy".
 inline bool bb_hold(const BambuAlert &a) {
   if (*bambu_text(a)) return false;
-  const int k = bb_text_kind(a.code);
-  if (k < 0 && !g_bbTextFail) g_bbTextWant = true;
+  const int k = bb_lookup(a.code);
+  if (k < 0 && !g_bbTextFail) g_bbListWant = true;
   return k == BB_INTERNAL || (k < 0 && !g_bbTextFail);
+}
+
+inline std::vector<BambuAlert> bb_alerts(const BambuState &s) { return bambu_alerts(s, bb_hold); }
+
+// 09g / 09g1: how many alerts are on (closed with Done or not), on the picture's top-right corner like a phone app's.
+inline void bb_badge(const BbGeo &g, int n) {
+  if (n <= 0) return;
+  const int cx = g.picX + g.pic - 4, cy = g.picY + 4;
+  display.fillCircle(cx, cy, 22, PAPER);  // the white ring keeps it apart from the picture's border
+  display.fillCircle(cx, cy, 19, INK);
+  ui_text(F_B22, String(min(n, 9)), cx, cy - 15, 29, AL_CENTER, PAPER, INK);
+}
+inline bool bb_picture_hit(int x, int y) {
+  const BbGeo &g = display.width() > display.height() ? BB_L : BB_P;
+  return x >= g.picX && x < g.picX + g.pic + 20 && y >= g.picY - 20 && y < g.picY + g.pic;  // the badge pokes out top right
+}
+inline void bb_ack_all() {  // 09h seen: these don't pop up again on 09 while they're still on
+  for (const BambuAlert &a : bb_alerts(bambu_now())) if (!bb_acked(a.code)) g_bbAck += String(a.code) + ' ';
+  g_bbPop = BambuAlert();
+}
+
+// 09h: the alerts the printer still reports, errors first, as cards. Always upright, like 09d. More than fit: "+N more".
+inline void draw_bb_list() {
+  if (display.getRotation() != 1) display.setRotation(1);
+  const std::vector<BambuAlert> all = bb_alerts(bambu_now());
+  display.fillScreen(PAPER);
+  ui_status_bar(ui_battery_pct());
+  ui_topbar(TR("Warnings", "Cảnh báo"), String(all.size()));
+  constexpr int BOTTOM = 784, MORE = 42;  // the "+N more" line under the last card
+  int y = 128;
+  size_t i = 0;
+  for (; i < all.size(); i++) {
+    const BambuAlert &a = all[i];
+    const String msg = bb_alert_msg(a);
+    const int lines = ui_wrap(F_R20, msg, 56, 0, 368, 26, 4, AL_LEFT, false), h = 16 + 34 + 10 + 26 * lines + 16;
+    if (y + h > BOTTOM - (i + 1 < all.size() ? MORE : 0)) break;
+    ui_card(40, y, 400, h, 12, 2);
+    const bool err = a.level == BB_ERROR;
+    const char *lv = bambu_alert_title(a);
+    const int pw = ui_width(F_B20, lv) + 24;
+    if (err) display.fillRoundRect(56, y + 16, pw, 34, 8, INK);
+    else ui_card(56, y + 16, pw, 34, 8, 2);
+    ui_text(F_B20, lv, 68, y + 20, 26, AL_LEFT, err ? PAPER : INK, err ? INK : PAPER);
+    ui_text(F_B20, a.code, 56 + pw + 10, y + 20, 26);
+    ui_wrap(F_R20, msg, 56, y + 60, 368, 26, 4);
+    y += h + 16;
+  }
+  if (i < all.size())
+    ui_text(F_R20, String("+") + int(all.size() - i) + TR(" more in Bambu Handy", " nữa trong Bambu Handy"), 240, BOTTOM - 30, 26, AL_CENTER);
 }
 
 // 09f / 09f1 / 09f2: a new warning or error pops up in front of the screen until Done or until it ends (door closed).
@@ -215,8 +264,10 @@ inline void draw_bambu_live(const BambuState &s) {
   if (g_bbPop.level && !bambu_has(s, g_bbPop.code)) g_bbPop = BambuAlert();  // ended: the pop-up goes too
   const BambuAlert a = bambu_alert(s, [](const BambuAlert &x) { return bb_acked(x.code) || bb_hold(x); });
   if (a.level && strcmp(a.code, g_bbPop.code)) g_bbPop = a;  // the newest one
-  if (!g_bbPop.level || bambu_is(s, "OFFLINE") || WiFi.status() != WL_CONNECTED) return;
+  if (bambu_is(s, "OFFLINE") || WiFi.status() != WL_CONNECTED) return;
   const bool land = display.width() > display.height();
+  bb_badge(land ? BB_L : BB_P, bambu_alerts(s, bb_hold).size());
+  if (!g_bbPop.level) return;
   g_bbBtnY = ui_popup(land ? 40 : 112, (land ? BB_L : BB_P).foot, 40, display.width() - 80, bambu_alert_title(g_bbPop),
                       g_bbPop.code, bb_alert_msg(g_bbPop), TR("Done", "Xong"));
 }

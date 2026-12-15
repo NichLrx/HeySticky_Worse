@@ -365,48 +365,59 @@ inline uint8_t *bb_get(const String &url, size_t cap, int &len, const char *what
   return buf;
 }
 
-// ---------- error texts (Figma 09f): from Bambu's own list for this printer model, as Bambu Handy shows them ----------
-// The model is the serial's first 3 characters (22E = P2S). Looked up once per code, remembered until restart.
-struct BbText { String code, text; int kind; };  // kind: bambu_list_text()
-inline std::vector<BbText> g_bbTexts;            // guarded by g_bbLock (the worker adds, 09 reads)
-inline volatile bool g_bbTextWant = false;       // 09 has an alert it hasn't looked up
-inline volatile bool g_bbTextFail = false;       // the fetch failed on this visit: the code with "Check Bambu Handy"
-inline volatile bool g_bbTextNew = false;        // a lookup just ended: redraw now
+// ---------- error texts (Figma 09f, 09h): Bambu's own list for this printer model, as Bambu Handy shows them ----------
+// The model is the serial's first 3 characters (22E = P2S). The whole list (about 350-650 KB, in PSRAM) stays while a
+// print runs or the printer reports an alert, so every lookup is instant; it goes once the print is over and all is clear.
+inline char *g_bbList = nullptr;              // guarded by g_bbLock
+inline String g_bbListModel;
+inline volatile bool g_bbListWant = false;    // 09 met an alert while the list isn't loaded
+inline volatile bool g_bbTextFail = false;    // the fetch failed on this visit: codes show with "Check Bambu Handy"
+inline volatile bool g_bbTextNew = false;     // the list just arrived (or failed): redraw now
 
-inline int bb_text_find(const char *code, String *text) {  // call with g_bbLock held; -1 = not looked up
-  for (const BbText &t : g_bbTexts)
-    if (t.code == code) { if (text) *text = t.text; return t.kind; }
-  return -1;
+inline String bb_model() { return cfg_get("bb_sn").substring(0, 3); }
+inline bool bb_busy(const BambuState &s) {  // a print is on (FINISH / FAILED still show the last one, but it's over)
+  return bambu_is(s, "RUNNING") || bambu_is(s, "PREPARE") || bambu_is(s, "PAUSE") || bambu_is(s, "SLICING");
 }
-inline int bb_text_kind(const char *code, String *text = nullptr) {
+// BB_TEXT (text set), BB_INTERNAL or BB_NOT_LISTED; -1 while the list isn't loaded.
+// ponytail: each lookup scans the list (a few ms in PSRAM); index it if a redraw ever feels slow.
+inline int bb_lookup(const char *code, String *text = nullptr) {
   if (!g_bbLock) return -1;
   xSemaphoreTake(g_bbLock, portMAX_DELAY);
-  const int k = bb_text_find(code, text);
+  int k = -1;
+  if (g_bbList) {
+    std::string t;
+    k = bambu_list_text(g_bbList, code, t);
+    if (text) *text = t.c_str();
+  }
   xSemaphoreGive(g_bbLock);
   return k;
 }
-
-inline void bb_fetch_texts() {
-  std::vector<String> want;
+inline void bb_list_set(char *list, const String &model) {  // swap in a list, or drop it (null)
   xSemaphoreTake(g_bbLock, portMAX_DELAY);
-  bambu_each(g_bb, [&](const BambuAlert &a, int) { if (!*bambu_text(a) && bb_text_find(a.code, nullptr) < 0) want.push_back(a.code); });
+  free(g_bbList);
+  g_bbList = list;
+  g_bbListModel = model;
   xSemaphoreGive(g_bbLock);
-  if (want.empty()) return;
-  int len = 0;
-  char *body = reinterpret_cast<char *>(bb_get(BB_HMS + cfg_get("bb_sn").substring(0, 3), BB_HMS_MAX, len, "error list"));
-  if (!body) { g_bbTextFail = true; return; }
-  std::vector<BbText> got;
-  for (const String &c : want) {
-    std::string t;
-    const int k = bambu_list_text(body, c.c_str(), t);
-    got.push_back({c, t.c_str(), k});
-    Serial.printf("[bambu] %s: %s\n", c.c_str(), k == BB_TEXT ? t.c_str() : k == BB_INTERNAL ? "(internal)" : "(not on the list)");
+}
+// The worker, every 250 ms: fetch when 09 asks or a print runs, drop when the print is over and nothing is reported.
+inline void bb_list_tend() {
+  xSemaphoreTake(g_bbLock, portMAX_DELAY);
+  const bool busy = bb_busy(g_bb), alerts = g_bb.err || g_bb.hmsN, loaded = g_bbList, other = loaded && g_bbListModel != bb_model();
+  xSemaphoreGive(g_bbLock);
+  if (other) bb_list_set(nullptr, "");  // another printer was chosen
+  if (!g_bbList && !g_bbTextFail && (g_bbListWant || (g_bbSeen && busy))) {
+    int len = 0;
+    const String model = bb_model();
+    char *body = reinterpret_cast<char *>(bb_get(BB_HMS + model, BB_HMS_MAX, len, "error list"));
+    if (body) bb_list_set(body, model);
+    else g_bbTextFail = true;
+    g_bbTextNew = true;
+    g_bbDirty = true;
+  } else if (g_bbList && g_bbSeen && !busy && !alerts) {
+    bb_list_set(nullptr, "");
+    Serial.println("[bambu] error list dropped: print over, nothing reported");
   }
-  free(body);
-  xSemaphoreTake(g_bbLock, portMAX_DELAY);
-  g_bbTexts.insert(g_bbTexts.end(), got.begin(), got.end());
-  if (g_bbTexts.size() > 32) g_bbTexts.erase(g_bbTexts.begin(), g_bbTexts.end() - 32);  // the newest 32
-  xSemaphoreGive(g_bbLock);
+  g_bbListWant = false;
 }
 
 // The newest cloud task for this printer (or the one with this id): its plate picture, decoded and dithered.
@@ -533,12 +544,7 @@ inline void bb_task(void *) {
       g_bbPicNew = true;
       g_bbDirty = true;
     }
-    if (g_bbTextWant) {
-      g_bbTextWant = false;
-      bb_fetch_texts();
-      g_bbTextNew = true;
-      g_bbDirty = true;
-    }
+    bb_list_tend();
     if (millis() - pushed >= BB_PUSHALL_MS) {
       pushed = millis();
       bb_pushall();
