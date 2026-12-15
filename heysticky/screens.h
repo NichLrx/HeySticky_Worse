@@ -20,7 +20,7 @@ enum Screen : uint8_t { SCR_HOME, SCR_APPS, SCR_APPS2, SCR_WEBSETUP, SCR_TODO, S
                        SCR_GSWELCOME, SCR_GSLANG, SCR_GSSCAN, SCR_GSDONE,  // 00a-00c Get started
                        SCR_SETTINGS, SCR_CONFIG, SCR_TEMP, SCR_ABOUT, SCR_SDCARD, SCR_FILES, SCR_UPDATE,
                        SCR_LANGFONT, SCR_SYSLANG, SCR_USERFONT, SCR_SLEEP, SCR_SOUND,
-                       SCR_BUGNEW, SCR_BUGGH, SCR_BUGMAIL, SCR_BUGREVIEW };  // Settings last
+                       SCR_BUGNEW, SCR_BUGGH, SCR_BUGMAIL, SCR_BUGREVIEW, SCR_INTEG, SCR_INTINFO, SCR_INTRM };  // Settings last
 inline Screen g_screen = SCR_HOME;
 
 // ---------- shared state shown on Home ----------
@@ -221,13 +221,22 @@ inline void open_bambu() {  // on battery, 09a first: this screen never sleeps
 // ---------- AI Usage (10*) ----------
 inline bool us_screen(Screen s) { return s == SCR_USAGE || s == SCR_USPAIR || s == SCR_USCONFIRM; }  // these turn (IMU)
 
+inline bool g_usFromInt = false;  // 10g opened by Add a Mac on 04n Integration: pairing and back return there
+
 inline void open_usage() {
+  g_usFromInt = false;
   g_usRot = imu_rotation(g_usRot);
   g_usPage = 0;
   g_usGemTab = 0;
   g_usNow = true;
   // Wi-Fi mode on battery: 10f first (the screen never sleeps). Cable mode: on battery nothing updates and it sleeps.
   show(!us_paired() ? SCR_USPAIR : g_plugged || !us_wifi() ? SCR_USAGE : SCR_USWARN);
+}
+
+inline void us_after_pair() {  // 10e answered or given up: back to 04n if it sent us, else AI Usage
+  if (!g_usFromInt) return open_usage();
+  g_usFromInt = false;
+  show(SCR_INTEG);
 }
 
 inline int us_page_count() {
@@ -250,7 +259,7 @@ inline void usage_loop() {
   if (g_usAsk && millis() - g_usAskAt > US_PAIR_WAIT_MS) us_pair_answer(false);  // the helper has given up
   if (g_usAsk && g_usPairOpen) { show(SCR_USCONFIRM); return; }
   if (g_usAsk && g_screen != SCR_USCONFIRM) us_pair_answer(false);               // left 10e without an answer
-  if (!g_usAsk && g_screen == SCR_USCONFIRM) { open_usage(); return; }           // 10d, or 10 when still paired
+  if (!g_usAsk && g_screen == SCR_USCONFIRM) { us_after_pair(); return; }        // 10d, or 10 when still paired
   usage_run(g_screen == SCR_USAGE);
   if (!us_screen(g_screen)) return;
   if (millis() - checked >= 1000) {
@@ -364,6 +373,9 @@ inline void draw_screen() {
     case SCR_BUGGH: draw_bugqr(false); break;
     case SCR_BUGMAIL: draw_bugqr(true); break;
     case SCR_BUGREVIEW: draw_bugreview(); break;
+    case SCR_INTEG: draw_integ(); break;
+    case SCR_INTINFO: draw_integ_info(); break;
+    case SCR_INTRM: draw_integ_rm(); break;
     case SCR_LISTEN: draw_listen(); break;
     case SCR_WORKING: draw_working(); break;
     case SCR_REVIEW: draw_review(); break;
@@ -431,11 +443,12 @@ inline bool settings_screen(Screen s) { return s >= SCR_SETTINGS || s == SCR_WEB
 inline Screen settings_parent() {  // DOWN / swipe right goes up one level
   switch (g_screen) {
     case SCR_SETTINGS: return SCR_APPS;
-    case SCR_TEMP: return SCR_CONFIG;
+    case SCR_TEMP: case SCR_SLEEP: return SCR_CONFIG;
     case SCR_SDCARD: return SCR_ABOUT;
     case SCR_FILES: return SCR_SDCARD;
     case SCR_SYSLANG: case SCR_USERFONT: return SCR_LANGFONT;
     case SCR_BUGREVIEW: return SCR_BUGNEW;
+    case SCR_INTRM: return SCR_INTEG;
     case SCR_BUGGH: case SCR_BUGMAIL: return g_bugBody.length() ? SCR_BUGREVIEW : SCR_BUGNEW;  // the AI's report stays
     default: return SCR_SETTINGS;  // Configuration, About, Web setup
   }
@@ -597,14 +610,47 @@ inline void settings_tap(int x, int y) {
     case SR_ROTATE: cfg_set("rotlock", set_rotlock() ? "0" : "1"); g_redraw = true; break;
     case SR_SOUND: hw_beep(); show(SCR_SOUND); break;
     case SR_CONFIG: hw_beep(); show(SCR_CONFIG); break;
-    case SR_SLEEP: hw_beep(); show(SCR_SLEEP); break;
     case SR_WEB: hw_beep(); g_wsNote = WS_NONE; show(SCR_WEBSETUP); break;
+    case SR_INTEG: hw_beep(); show(SCR_INTEG); break;
     case SR_BUG: hw_beep(); show(SCR_BUGNEW); break;
     case SR_ABOUT: hw_beep(); show(SCR_ABOUT); break;
     case SR_UPDATE: hw_beep(); show(SCR_UPDATE); break;
     case SR_LANG: hw_beep(); show(SCR_LANGFONT); break;
     default: break;
   }
+}
+
+// 04n Integration: trash -> 04n3, Add a Mac -> 10g (back here after), Wi-Fi Mode (i) -> 04n1, its switch, Read from.
+// Wi-Fi Mode and Read from are the phone page's settings (us_wifi, us_sel), saved at once.
+inline void integ_tap(int x, int y) {
+  for (int i = 0; i < US_MACS; i++)
+    if (us_hit(g_inTrash[i], x, y)) { g_inRm = i; hw_beep(); show(SCR_INTRM); return; }
+  if (us_hit(g_inAdd, x, y)) {  // even when paired; the helper's 10-minute wait is skipped, as when AI Usage opens
+    hw_beep();
+    g_usFromInt = true;
+    g_usReopened = true;
+    g_usRot = imu_rotation(g_usRot);
+    show(SCR_USPAIR);
+  } else if (us_hit(g_inInfo, x, y)) { hw_beep(); show(SCR_INTINFO); }
+  else if (us_hit(g_inWifi, x, y)) { hw_beep(); cfg_set("us_wifi", us_wifi() ? "0" : "1"); g_usNow = true; g_redraw = true; }
+  else if (us_hit(g_inRead, x, y)) {
+    const int next = us_next_mac(g_usMacs, us_sel());
+    if (next < 0) return;
+    hw_beep();
+    cfg_set("us_sel", String(next));
+    g_usNow = true;
+    g_redraw = true;
+  }
+}
+
+inline void integ_remove() {  // 04n3 Remove: tell that Mac's helper over Wi-Fi (as the phone page does), forget it either way
+  const int i = g_inRm;
+  if (i >= 0 && i < US_MACS && us_used(g_usMacs[i])) {
+    if (WiFi.status() == WL_CONNECTED) us_request(i, "POST", "/unpair", nullptr);
+    us_drop(i);
+  }
+  g_inRm = -1;
+  show(SCR_INTEG);
 }
 
 // 04m Sound: the top-bar toggle turns sound on / off; a volume row saves it and plays a sample at that level.
@@ -787,10 +833,12 @@ inline bool scrolls(int d) {  // d = +1 next / later, -1 previous / earlier; fal
   return true;
 }
 inline void back() {
+  if (g_screen == SCR_INTINFO) return;  // 04n1: only its OK closes it
   if (g_screen == SCR_FILES && g_dir != "/") { g_dir = sd_parent(g_dir); g_filesTop = 0; sd_dir_scan(); go(SCR_FILES); }  // up one folder
   else if (settings_screen(g_screen)) go(settings_parent());
   else if (g_screen == SCR_APPS || g_screen == SCR_NOSD || g_screen == SCR_TODO || g_screen == SCR_NOTES) go(g_screen == SCR_APPS ? SCR_HOME : SCR_APPS);
   else if (g_screen == SCR_NOTE) go(SCR_NOTES);
+  else if (g_usFromInt && us_screen(g_screen)) { g_usFromInt = false; go(SCR_INTEG); }  // 10g from Add a Mac
   else if (g_screen == SCR_BAMBU || g_screen == SCR_BBWARN || g_screen == SCR_USWARN || g_screen == SCR_APPS2 || us_screen(g_screen)) go(SCR_APPS);
   else if (g_screen == SCR_BOOK && g_menu) { hw_beep(); g_menu = false; g_redraw = true; }
   else if (g_screen == SCR_BOOK || g_screen == SCR_BOOKERR) { hw_beep(); open_library(); }
@@ -1021,7 +1069,11 @@ inline void on_touch_up(int16_t x0, int16_t y0, int16_t x1, int16_t y1) {
     }
     case SCR_GSDONE: if (in(x0, y0, 40, 712, 400, 72)) { hw_beep(); net_web(false); show(SCR_HOME); } return;  // setup is over
     case SCR_SETTINGS: settings_tap(x0, y0); return;
-    case SCR_CONFIG: if (srow_at(y0, SROW_H, 4) == 3) { hw_beep(); show(SCR_TEMP); } return;  // City: set on the phone setup page
+    case SCR_CONFIG: {  // City, Timezone, Refresh: set on the phone setup page
+      const int r = srow_at(y0, SROW_H, 5);
+      if (r == 3 || r == 4) { hw_beep(); show(r == 3 ? SCR_TEMP : SCR_SLEEP); }
+      return;
+    }
     case SCR_TEMP: temp_tap(y0); return;
     case SCR_ABOUT: if (srow_at(y0, IROW_H, 6) == ABOUT_SD_ROW && sd_inserted()) { hw_beep(); open_sdcard(); } return;
     case SCR_SDCARD: if (g_sdOk && srow_at(y0, IROW_H, 5) == SD_FILES_ROW) { g_dir = "/"; files_open(); } return;
@@ -1035,6 +1087,12 @@ inline void on_touch_up(int16_t x0, int16_t y0, int16_t x1, int16_t y1) {
     case SCR_BUGNEW: bugnew_tap(x0, y0); return;
     case SCR_BUGGH: case SCR_BUGMAIL: bugqr_tap(x0, y0); return;
     case SCR_BUGREVIEW: bugreview_tap(x0, y0); return;
+    case SCR_INTEG: integ_tap(x0, y0); return;
+    case SCR_INTINFO: if (us_hit(g_inOk, x0, y0)) go(SCR_INTEG); return;
+    case SCR_INTRM:
+      if (in(x0, y0, 40, 705, 193, 79)) { hw_beep(); integ_remove(); }
+      else if (in(x0, y0, 247, 705, 193, 79)) go(SCR_INTEG);
+      return;
     case SCR_HOME:
       if (in(x0, y0, 40, 561, 400, 72)) { hw_beep(); open_todo(); }
       return;
@@ -1054,8 +1112,8 @@ inline void on_touch_up(int16_t x0, int16_t y0, int16_t x1, int16_t y1) {
       return;
     case SCR_USPAIR: if (us_hit(g_usBtnA, x0, y0)) { hw_beep(); show(SCR_WEBSETUP); } return;
     case SCR_USCONFIRM:
-      if (us_hit(g_usBtnA, x0, y0)) { hw_beep(); us_pair_answer(true); open_usage(); }
-      else if (us_hit(g_usBtnB, x0, y0)) { hw_beep(); us_pair_answer(false); open_usage(); }  // Cancel keeps the old pairing
+      if (us_hit(g_usBtnA, x0, y0)) { hw_beep(); us_pair_answer(true); us_after_pair(); }
+      else if (us_hit(g_usBtnB, x0, y0)) { hw_beep(); us_pair_answer(false); us_after_pair(); }  // Cancel keeps the old pairing
       return;
     case SCR_TODO: todo_tap(x0, y0); return;
     case SCR_TASK: editor_tap(x0, y0); return;

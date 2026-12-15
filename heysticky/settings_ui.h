@@ -27,12 +27,11 @@ inline int srow_at(int y, int h, int n) {  // row index under y, or -1
 }
 
 // ---------- 04 Settings ----------
-enum SetRow : uint8_t { SR_ROTATE, SR_SOUND, SR_LANG, SR_UPDATE, SR_CONFIG, SR_SLEEP, SR_WEB, SR_BUG, SR_ABOUT, SR_COUNT };
+enum SetRow : uint8_t { SR_CONFIG, SR_ROTATE, SR_SOUND, SR_LANG, SR_INTEG, SR_WEB, SR_UPDATE, SR_BUG, SR_ABOUT, SR_COUNT };
 inline const struct { const Icon *icon; const char *label, *vi; } SET_ROWS[SR_COUNT] = {
-  {&ICON_SET_ROTATE, "Lock rotate", "Khóa xoay"}, {&ICON_SET_SOUND, "Sound", "Âm thanh"},
-  {&ICON_SET_LANG, "Language & Font", "Ngôn ngữ & Phông"}, {&ICON_SET_UPDATE, "Software Update", "Cập nhật phần mềm"},
-  {&ICON_SET_CONFIG, "Configuration", "Cấu hình"}, {&ICON_SET_SLEEP, "Auto-sleep", "Tự ngủ"}, {&ICON_SET_WEB, "Web setup", "Cài đặt qua web"},
-  {&ICON_SET_BUG, "Report a bug", "Báo lỗi"}, {&ICON_SET_ABOUT, "About", "Thông tin"},
+  {&ICON_SET_CONFIG, "Configuration", "Cấu hình"}, {&ICON_SET_ROTATE, "Lock rotate", "Khóa xoay"}, {&ICON_SET_SOUND, "Sound", "Âm thanh"},
+  {&ICON_SET_LANG, "Language & Font", "Ngôn ngữ & Phông"}, {&ICON_SET_PLUG, "Integration", "Tích hợp"},
+  {&ICON_SET_WEB, "Web setup", "Cài đặt qua web"}, {&ICON_SET_UPDATE, "Software Update", "Cập nhật phần mềm"}, {&ICON_SET_BUG, "Report a bug", "Báo lỗi"}, {&ICON_SET_ABOUT, "About", "Thông tin"},
 };
 
 // Lock rotate (key rotlock, off by default): the Bambu Lab screen stays portrait instead of following the IMU.
@@ -79,8 +78,10 @@ inline void draw_update() {
   if (update_has_button()) ui_button(40, UPD_BTN_Y, 400, 72, true, nullptr, btn);
 }
 
-// ---------- 04e Configuration (City is display only: set on the phone setup page) ----------
+// ---------- 04e Configuration (City is display only: set on the phone setup page); Auto-sleep opens 04l ----------
 inline String units() { return cfg_get("units", "C"); }
+inline int g_sleepMin = 2;  // flash key sleep_min, 0 = Never; loaded at boot
+inline String sleep_text(int m) { return m ? String(m) + TR(" min", " phút") : TR("Never", "Không bao giờ"); }
 
 inline void draw_config() {
   display.fillScreen(PAPER);
@@ -91,6 +92,7 @@ inline void draw_config() {
   info_row(SROW_TOP + SROW_H, SROW_H, F_B28, TR("Timezone", "Múi giờ"), utc_text(g_utc_off), false);
   info_row(SROW_TOP + 2 * SROW_H, SROW_H, F_B28, TR("Refresh interval", "Làm mới"), TR("30 min", "30 phút"), false);
   info_row(SROW_TOP + 3 * SROW_H, SROW_H, F_B28, TR("Temperature", "Nhiệt độ"), units() == "F" ? "°F" : "°C", true);
+  info_row(SROW_TOP + 4 * SROW_H, SROW_H, F_B28, TR("Auto-sleep", "Tự ngủ"), sleep_text(g_sleepMin), true);
 }
 
 // ---------- 04g Temperature ----------
@@ -137,14 +139,12 @@ inline void draw_sound() {
 // ---------- 04l Auto-sleep (flash key sleep_min, 0 = Never) ----------
 inline const int SLEEP_CHOICES[] = {1, 2, 5, 10, 0};
 constexpr int SLEEP_N = sizeof SLEEP_CHOICES / sizeof SLEEP_CHOICES[0];
-inline int g_sleepMin = 2;  // loaded at boot
-
 inline void draw_sleep() {
   std::vector<String> rows;
   int sel = -1;
   for (int i = 0; i < SLEEP_N; i++) {
     const int m = SLEEP_CHOICES[i];
-    rows.push_back(m ? String(m) + TR(" min", " phút") : TR("Never", "Không bao giờ"));
+    rows.push_back(sleep_text(m));
     if (m == g_sleepMin) sel = i;
   }
   draw_choices(TR("Auto-sleep", "Tự ngủ"), rows, sel);

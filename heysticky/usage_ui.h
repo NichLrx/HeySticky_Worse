@@ -303,6 +303,131 @@ inline void draw_uspair(bool confirm) {
 
 inline bool us_hit(const UsBtn &b, int x, int y) { return b.w && x >= b.x && x < b.x + b.w && y >= b.y && y < b.y + b.h; }
 
+// ---------- 04n Integration (Settings), laid out like the phone page 06x1 / 06x3: Macs, Add a Mac, Wi-Fi Mode, providers ----------
+// Figma 04n (one Mac), 04n1 (Wi-Fi Mode info pop-up over it), 04n2 (several Macs, Wi-Fi Mode on: Read from), 04n3 (Remove).
+inline UsBtn g_inTrash[US_MACS], g_inAdd, g_inInfo, g_inWifi, g_inRead, g_inOk;
+inline int g_inRm = -1;  // the Mac 04n3 asks about
+
+inline String us_provider_word(const UsProvider &p, long at) {  // as on the phone page; "" = not shown (not installed / unread)
+  char b[48];
+  const time_t now = time(nullptr);
+  switch (p.state) {
+    case US_OK: return at && now > 1600000000L ? String(us_ago(now - at, g_vi, b, sizeof b)) : String(TR("Updated", "Đã cập nhật"));
+    case US_SIGNIN: return TR("Sign in on the Mac", "Đăng nhập trên Mac");
+    case US_ERROR: return TR("Couldn't read", "Không đọc được");
+    default: return "";
+  }
+}
+
+inline void draw_integ() {
+  display.fillScreen(PAPER);
+  ui_status_bar(ui_battery_pct());
+  ui_topbar(TR("Integration", "Tích hợp"), "");
+  for (UsBtn &b : g_inTrash) b = UsBtn();
+  g_inRead = UsBtn();
+  const int n = us_count();
+  const bool wifi = us_wifi(), pick = wifi && n > 1;
+  int y = 124;
+  if (!(n == US_MACS && pick)) {  // 3 Macs and Read from: no room for the tag
+    const String tag = TR("MAC HELPER", "HELPER CHO MAC");
+    ui_card(40, y, ui_width(F_B20, tag) + 20, 30, 12, 2);
+    ui_text(F_B20, tag, 50, y + 2, 26);
+    y += 40;
+  }
+  ui_text(F_B22, TR("Macs", "Máy Mac"), 40, y, 29);
+  y += 39;
+  for (int i = 0; i < US_MACS; i++) {  // a card per Mac, its trash button on the right
+    if (!us_used(g_usMacs[i])) continue;
+    ui_card(40, y, 400, 64, 10, 2);
+    ui_text(F_B25, ui_fit(F_B25, g_usMacs[i].name, 302), 56, y + 15, 33);
+    ui_card(386, y + 9, 46, 46, 10, 2);
+    ui_icon(ICON_TRASH24, 397, y + 20);
+    g_inTrash[i] = {370, y, 70, 64};
+    y += 74;
+  }
+  ui_card(40, y, 400, 58, 12, 2);
+  ui_text(F_B25, TR("Add a Mac", "Thêm Mac"), W / 2, y + 12, 33, AL_CENTER);
+  g_inAdd = {40, y, 400, 58};
+  y += 68;
+  ui_card(40, y, 400, pick ? 123 : 66, 10, 2);  // Wi-Fi Mode, and Read from inside the same card
+  const String wl = TR("Wi-Fi Mode", "Chế độ Wi-Fi");
+  const int lw = ui_width(F_B25, wl);
+  ui_text(F_B25, wl, 56, y + 16, 33);
+  ui_icon(ICON_INFO22, 64 + lw, y + 22);
+  g_inInfo = {40, y, lw + 60, 66};
+  ui_toggle(356, y + 14, wifi);
+  g_inWifi = {340, y, 100, 66};
+  if (pick) {  // tap: the next Mac
+    const int ry = y + 64, sx = 68 + ui_width(F_R20, TR("Read from", "Đọc từ"));
+    const int s = us_sel();
+    ui_text(F_R20, TR("Read from", "Đọc từ"), 56, ry + 9, 26);
+    ui_card(sx, ry, 424 - sx, 45, 10, 2);
+    ui_text(F_B22, ui_fit(F_B22, s >= 0 ? g_usMacs[s].name : "", 424 - sx - 54), sx + 12, ry + 8, 29);
+    ui_icon(ICON_CHEVDOWN22, 390, ry + 11);
+    g_inRead = {40, ry, 400, 57};
+  }
+  y += (pick ? 123 : 66) + 10;
+  UsReading u;  // Detected AI providers: from the last reading (AI Usage takes them); none yet, none shown
+  bool have;
+  UsNet net;
+  usage_now(u, have, net);
+  const UsProvider *ps[3] = {&u.claude, &u.codex, &u.gemini};
+  const char *names[3] = {"Claude", "Codex", "Gemini"};
+  String words[3];
+  int rows = 0;
+  for (int i = 0; have && i < 3; i++) rows += (words[i] = us_provider_word(*ps[i], u.at)).length() > 0;
+  if (!rows) return;
+  ui_text(F_B22, TR("Detected AI providers", "Dịch vụ AI đã phát hiện"), 40, y, 29);
+  y += 39;
+  ui_card(40, y, 400, 4 + 52 * rows, 10, 2);
+  for (int i = 0, r = 0; i < 3; i++) {
+    if (!words[i].length()) continue;
+    const int ry = y + 2 + 52 * r++;
+    if (r > 1) display.fillRect(42, ry, 396, 2, INK);
+    const int nw = ui_text(F_B22, names[i], 56, ry + 12, 29);
+    ui_text(F_R20, ui_fit(F_R20, words[i], 424 - 56 - nw - 8), 424, ry + 14, 26, AL_RIGHT);
+  }
+}
+
+// 04n1: the Wi-Fi Mode tip from the phone page, centred over 04n (text left-aligned), with OK.
+inline void draw_integ_info() {
+  draw_integ();
+  const String head = TR("Wi-Fi Mode", "Chế độ Wi-Fi");
+  const String paras[2] = {TR("Sticky automatically switches between the cable and Wi-Fi by itself, and uses the cable whenever it's plugged into the Mac.",
+                              "Bật: Sticky dùng cáp khi cắm vào Mac, và dùng Wi-Fi khi không cắm. Tắt: chỉ dùng cáp."),
+                           TR("Wi-Fi may not work on office, school or guest networks. Use the cable there.",
+                              "Wi-Fi có thể không dùng được trên mạng văn phòng, trường học hoặc mạng khách. Hãy dùng cáp ở đó.")};
+  int lines[2];
+  for (int i = 0; i < 2; i++) lines[i] = ui_wrap(F_R25, paras[i], 63, 0, 354, 33, 7, AL_LEFT, false);
+  const int bodyH = 33 * (lines[0] + 1 + lines[1]);  // a blank line between the two
+  const int h = 28 + 42 + 12 + bodyH + 24 + 72 + 20, y = (H - h) / 2;
+  ui_card(40, y, 400, h, 16, 3);
+  ui_text(F_X32, head, W / 2, y + 28, 42, AL_CENTER);
+  int ty = y + 82;
+  for (int i = 0; i < 2; i++) ty += 33 * (ui_wrap(F_R25, paras[i], 63, ty, 354, 33, 7) + 1);
+  const int by = y + h - 20 - 72;
+  ui_button(60, by, 360, 72, true, nullptr, "OK");
+  g_inOk = {60, by, 360, 72};
+}
+
+// 04n3: Remove this Mac? (badge, title, what happens; Remove | Cancel like 02f)
+inline void draw_integ_rm() {
+  display.fillScreen(PAPER);
+  ui_status_bar(ui_battery_pct());
+  const String name = g_inRm >= 0 && g_inRm < US_MACS ? String(g_usMacs[g_inRm].name) : String("Mac");
+  const String body = TR(name + " stops sending AI Usage to this Sticky. You can add it again any time.",
+                         name + " sẽ ngừng gửi Mức dùng AI tới Sticky này. Bạn có thể thêm lại bất cứ lúc nào.");
+  const int bl = ui_wrap(F_R25, body, 40, 0, 400, 33, 4, AL_CENTER, false);
+  const int top = 40 + (705 - 40 - (249 + 33 * bl)) / 2;
+  display.fillCircle(240, top + 80, 80, INK);  // badge 160, 3 px ring
+  display.fillCircle(240, top + 80, 77, PAPER);
+  ui_icon(ICON_TRASH64, 208, top + 48);
+  ui_text(F_X40, TR("Remove this Mac?", "Gỡ máy Mac này?"), W / 2, top + 178, 53, AL_CENTER);
+  ui_wrap(F_R25, body, 40, top + 249, 400, 33, 4, AL_CENTER);
+  ui_button(40, 705, 193, 79, false, &ICON_TRASH24, TR("Remove", "Gỡ"));
+  ui_button(247, 705, 193, 79, true, &ICON_X24, TR("Cancel", "Huỷ"));
+}
+
 inline void draw_uswarn() {  // 10f: opened on battery in Wi-Fi mode
   g_bbBtnY = draw_bb_popup(TR("Plug in USB power", "Cắm nguồn USB"), "",
                            TR("This screen stays on and uses the battery fast.", "Màn hình này luôn bật và tốn pin nhanh."),
