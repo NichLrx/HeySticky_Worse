@@ -302,9 +302,10 @@ inline void bambu_loop() {
   const BambuState st = bambu_now();
   String now = bambu_label(st);
   bambu_each(st, [&](const BambuAlert &a, int) { now += a.code; });  // any new warning or error redraws at once
-  if (now != label || millis() - drawn >= 60000 || bb_notice_needed() || g_bbPicNew) {
+  if (now != label || millis() - drawn >= 60000 || bb_notice_needed() || g_bbPicNew || g_bbTextNew) {
     g_bbDirty = false;
     g_bbPicNew = false;
+    g_bbTextNew = false;
     label = now;
     drawn = millis();
     draw_screen();

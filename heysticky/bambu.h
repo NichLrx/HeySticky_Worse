@@ -11,7 +11,6 @@
 #include <JPEGDEC.h>
 #include <dither/Dither.h>
 #include "net.h"
-#include "ota.h"  // OTA_REPO: the full error list is served from the repo
 #include "bambu_parse.h"
 
 constexpr const char *BB_API = "https://api.bambulab.com";
@@ -20,7 +19,8 @@ constexpr uint32_t BB_PUSHALL_MS = 5UL * 60 * 1000;   // ask for the full status
 constexpr uint32_t BB_SILENT_MS = 6UL * 60 * 1000;    // nothing for this long after asking = offline
 constexpr int BB_PIC = 168, BB_PIC_H = 140;            // picture sizes: portrait, horizontal (Figma 09)
 constexpr size_t BB_PIC_MAX = 3 * 1024 * 1024;         // largest plate picture downloaded
-constexpr const char *BB_ERR_PATH = "/bambu/errors_en.txt";  // the full English error list (tools/bambu_errors.py)
+constexpr const char *BB_HMS = "https://e.bambulab.com/query.php?lang=en&d=";  // Bambu's error list for one printer model
+constexpr size_t BB_HMS_MAX = 2 * 1024 * 1024;          // largest error list downloaded (about 350-650 KB)
 constexpr int BB_PAPER = 245;                          // calibration knob: grays this light or lighter print as paper
 
 inline BambuState g_bb;                  // guarded by g_bbLock (the MQTT task writes it)
@@ -182,7 +182,6 @@ inline void api_bambu() {  // 06w / 06w3 state
   a["mail"] = cfg_get("bb_mail");
   a["sn"] = cfg_get("bb_sn");
   a["name"] = cfg_get("bb_name");
-  a["errs"] = !g_sdOk ? "nosd" : SD.exists(BB_ERR_PATH) ? "card" : "none";  // 06w3a / 06w3b
   send_json(a);
 }
 
@@ -202,43 +201,6 @@ inline void api_bb_out() {  // sign out
   api_reply(200, "OK");
 }
 
-// ---------- the full English error list on the card (Figma 06w3a / 06w3b, made by tools/bambu_errors.py) ----------
-inline String g_bbErrCode, g_bbErrText;  // the last lookup, so a redraw doesn't search the card again
-
-inline bool bb_err_list() { return g_sdOk && SD.exists(BB_ERR_PATH); }
-inline String bb_full_text(const char *code) {
-  if (g_bbErrCode == code) return g_bbErrText;
-  g_bbErrCode = code;
-  g_bbErrText = "";
-  if (File f = g_sdOk ? SD.open(BB_ERR_PATH) : File()) { g_bbErrText = bambu_find(f, code).c_str(); f.close(); }
-  return g_bbErrText;
-}
-
-inline void api_bb_errors() {  // download (or update) the list: about 950 KB, a few seconds; the page waits
-  if (!g_sdOk) return api_reply(503, "No SD card");
-  if (WiFi.status() != WL_CONNECTED) return api_reply(502, "No Wi-Fi");
-  NetworkClientSecure tls;
-  tls.useBuiltinCACertBundle();
-  HTTPClient http;
-  http.setTimeout(15000);
-  const String url = String("https://raw.githubusercontent.com/") + OTA_REPO + "/main/data/bambu_errors_en.txt";
-  if (!http.begin(tls, url)) return api_reply(502, "Download failed");
-  const int code = http.GET(), size = http.getSize();
-  const char *tmp = "/bambu/errors.tmp";
-  SD.mkdir("/bambu");
-  File f = code == 200 ? SD.open(tmp, FILE_WRITE) : File();
-  const int n = f ? http.writeToStream(&f) : -1;
-  if (f) f.close();
-  http.end();
-  Serial.printf("[bambu] error list: HTTP %d, %d of %d bytes\n", code, n, size);
-  if (n < 100000 || (size > 0 && n != size)) { SD.remove(tmp); return api_reply(502, "Download failed"); }
-  SD.remove(BB_ERR_PATH);
-  if (!SD.rename(tmp, BB_ERR_PATH)) return api_reply(507, "Couldn't save");
-  g_bbErrCode = "";
-  g_bbDirty = true;  // 09 may be waiting for a message
-  api_reply(200, "OK");
-}
-
 inline void bambu_routes() {
   g_web.on("/api/bambu", HTTP_GET, api_bambu);
   g_web.on("/api/bambu/login", HTTP_POST, api_bb_login);
@@ -246,7 +208,6 @@ inline void bambu_routes() {
   g_web.on("/api/bambu/printers", HTTP_GET, api_bb_printers);
   g_web.on("/api/bambu/printer", HTTP_POST, api_bb_printer);
   g_web.on("/api/bambu/out", HTTP_POST, api_bb_out);
-  g_web.on("/api/bambu/errors", HTTP_POST, api_bb_errors);
 }
 
 // ---------- MQTT ----------
@@ -375,6 +336,79 @@ inline uint8_t *bb_dither(const BbPic &b) {
   return bits;
 }
 
+// One GET into PSRAM: at most cap bytes, plus a closing 0. Returns the bytes (free() them) and their count, or null.
+inline uint8_t *bb_get(const String &url, size_t cap, int &len, const char *what) {
+  NetworkClientSecure tls;
+  tls.useBuiltinCACertBundle();
+  HTTPClient http;
+  http.setTimeout(15000);
+  http.useHTTP10(true);
+  http.setUserAgent("HeySticky");
+  const int code = http.begin(tls, url) ? http.GET() : -1;
+  len = code == 200 ? http.getSize() : -1;
+  uint8_t *buf = nullptr;
+  int got = 0;
+  if (code == 200 && len <= int(cap)) {  // -1 = size not announced: read until the connection closes
+    const int want = len > 0 ? len : int(cap);
+    buf = static_cast<uint8_t *>(ps_malloc(want + 1));
+    NetworkClient &st = http.getStream();
+    for (uint32_t t = millis(); buf && got < want && millis() - t < 20000;) {
+      const int r = st.readBytes(buf + got, want - got);
+      if (r > 0) { got += r; t = millis(); } else if (!st.connected()) break;
+    }
+    if (len < 0) len = got;
+  }
+  http.end();
+  Serial.printf("[bambu] %s HTTP %d, %d of %d bytes\n", what, code, got, len);
+  if (buf && (got != len || len <= 8)) { free(buf); buf = nullptr; }
+  if (buf) buf[len] = 0;
+  return buf;
+}
+
+// ---------- error texts (Figma 09f): from Bambu's own list for this printer model, as Bambu Handy shows them ----------
+// The model is the serial's first 3 characters (22E = P2S). Looked up once per code, remembered until restart.
+struct BbText { String code, text; int kind; };  // kind: bambu_list_text()
+inline std::vector<BbText> g_bbTexts;            // guarded by g_bbLock (the worker adds, 09 reads)
+inline volatile bool g_bbTextWant = false;       // 09 has an alert it hasn't looked up
+inline volatile bool g_bbTextFail = false;       // the fetch failed on this visit: the code with "Check Bambu Handy"
+inline volatile bool g_bbTextNew = false;        // a lookup just ended: redraw now
+
+inline int bb_text_find(const char *code, String *text) {  // call with g_bbLock held; -1 = not looked up
+  for (const BbText &t : g_bbTexts)
+    if (t.code == code) { if (text) *text = t.text; return t.kind; }
+  return -1;
+}
+inline int bb_text_kind(const char *code, String *text = nullptr) {
+  if (!g_bbLock) return -1;
+  xSemaphoreTake(g_bbLock, portMAX_DELAY);
+  const int k = bb_text_find(code, text);
+  xSemaphoreGive(g_bbLock);
+  return k;
+}
+
+inline void bb_fetch_texts() {
+  std::vector<String> want;
+  xSemaphoreTake(g_bbLock, portMAX_DELAY);
+  bambu_each(g_bb, [&](const BambuAlert &a, int) { if (!*bambu_text(a) && bb_text_find(a.code, nullptr) < 0) want.push_back(a.code); });
+  xSemaphoreGive(g_bbLock);
+  if (want.empty()) return;
+  int len = 0;
+  char *body = reinterpret_cast<char *>(bb_get(BB_HMS + cfg_get("bb_sn").substring(0, 3), BB_HMS_MAX, len, "error list"));
+  if (!body) { g_bbTextFail = true; return; }
+  std::vector<BbText> got;
+  for (const String &c : want) {
+    std::string t;
+    const int k = bambu_list_text(body, c.c_str(), t);
+    got.push_back({c, t.c_str(), k});
+    Serial.printf("[bambu] %s: %s\n", c.c_str(), k == BB_TEXT ? t.c_str() : k == BB_INTERNAL ? "(internal)" : "(not on the list)");
+  }
+  free(body);
+  xSemaphoreTake(g_bbLock, portMAX_DELAY);
+  g_bbTexts.insert(g_bbTexts.end(), got.begin(), got.end());
+  if (g_bbTexts.size() > 32) g_bbTexts.erase(g_bbTexts.begin(), g_bbTexts.end() - 32);  // the newest 32
+  xSemaphoreGive(g_bbLock);
+}
+
 // The newest cloud task for this printer (or the one with this id): its plate picture, decoded and dithered.
 inline bool bb_fetch_picture(const String &task) {
   const String sn = cfg_get("bb_sn");
@@ -395,29 +429,9 @@ inline bool bb_fetch_picture(const String &task) {
   if (!cover.startsWith("https://")) { Serial.printf("[bambu] no cover for this printer (%s)\n", cover.c_str()); return false; }
 
   Serial.printf("[bambu] cover %s\n", cover.substring(0, cover.indexOf('?') < 0 ? 80 : min(cover.indexOf('?'), 80)).c_str());
-  NetworkClientSecure tls;
-  tls.useBuiltinCACertBundle();
-  HTTPClient http;
-  http.setTimeout(15000);
-  http.useHTTP10(true);
-  http.setUserAgent("HeySticky");
-  const int code = http.begin(tls, cover) ? http.GET() : -1;
-  int len = code == 200 ? http.getSize() : -1;
-  uint8_t *png = nullptr;
-  int got = 0;
-  if (code == 200 && len <= int(BB_PIC_MAX)) {  // -1 = size not announced: read until the connection closes
-    png = static_cast<uint8_t *>(ps_malloc(len > 0 ? len : BB_PIC_MAX));
-    NetworkClient &st = http.getStream();
-    const int cap = len > 0 ? len : int(BB_PIC_MAX);
-    for (uint32_t t = millis(); png && got < cap && millis() - t < 20000;) {
-      const int r = st.readBytes(png + got, cap - got);
-      if (r > 0) { got += r; t = millis(); } else if (!st.connected()) break;
-    }
-    if (len < 0) len = got;
-  }
-  http.end();
-  Serial.printf("[bambu] cover HTTP %d, %d of %d bytes\n", code, got, len);
-  bool ok = png && got == len && len > 8;
+  int len = 0;
+  uint8_t *png = bb_get(cover, BB_PIC_MAX, len, "cover");
+  bool ok = png;
   if (ok) {
     const bool jpeg = png[0] == 0xFF && png[1] == 0xD8;
     int w = 0, h = 0;
@@ -519,6 +533,12 @@ inline void bb_task(void *) {
       g_bbPicNew = true;
       g_bbDirty = true;
     }
+    if (g_bbTextWant) {
+      g_bbTextWant = false;
+      bb_fetch_texts();
+      g_bbTextNew = true;
+      g_bbDirty = true;
+    }
     if (millis() - pushed >= BB_PUSHALL_MS) {
       pushed = millis();
       bb_pushall();
@@ -545,6 +565,7 @@ inline void bambu_run(bool want) {
     g_bb = BambuState();
     xSemaphoreGive(g_bbLock);
     g_bbSeen = 0;
+    g_bbTextFail = false;  // a new visit tries again
     g_bbRun = true;
     xTaskCreatePinnedToCore(bb_task, "bambu", 12288, nullptr, 1, &g_bbTask, 0);
   } else if (!want) g_bbRun = false;

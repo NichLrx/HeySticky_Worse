@@ -87,35 +87,22 @@ int main() {
   assert(!bambu_has(s, "0300_9600_0003_0001") && bambu_has(s, "0500_0500_0002_0023"));
   merge(s, R"({"print":{"hms":[]}})");
 
-  // the full list on the card: every code in data/bambu_errors_en.txt is found, a missing one is not
+  // Bambu's list for one printer model (e.bambulab.com/query.php), in its own format
   {
-    struct Mem {
-      std::string s; size_t p = 0;
-      size_t size() const { return s.size(); }
-      void seek(size_t n) { p = n; }
-      size_t position() const { return p; }
-      int read() { return p < s.size() ? (unsigned char)s[p++] : -1; }
-    } m;
-    FILE *fp = fopen("data/bambu_errors_en.txt", "rb");
-    assert(fp);
-    char buf[4096];
-    for (size_t n; (n = fread(buf, 1, sizeof buf, fp)) > 0;) m.s.append(buf, n);
-    fclose(fp);
-    int lines = 0;
-    for (size_t at = 0; at < m.s.size();) {
-      const size_t tab = m.s.find('\t', at), nl = m.s.find('\n', at);
-      assert(bambu_find(m, m.s.substr(at, tab - at).c_str()) == m.s.substr(tab + 1, nl - tab - 1));
-      at = nl + 1;
-      lines++;
-    }
-    assert(lines > 7000);
-    assert(bambu_find(m, "0300_400C") == "The task was canceled.");
-    assert(bambu_find(m, "0300_0100_0001_0007").find("heatbed") != std::string::npos);
-    assert(bambu_find(m, "0000_0000").empty() && bambu_find(m, "FFFF_FFFF_FFFF_FFFF").empty() && bambu_find(m, "0300_4").empty());
-    Mem one{"0300400C\tCanceled\n"};
-    assert(bambu_find(one, "0300400C") == "Canceled" && bambu_find(one, "0300400B").empty());
-    Mem none;
-    assert(bambu_find(none, "0300400C").empty());
+    const char *body = R"({"result":0,"data":{"device_hms":{"ver":1,"en":[{"ecode":"0500050000020023","intro":""},)"
+                       R"({"ecode":"0300960000030001","intro":"Front door open. Please stay safe while printing."},)"
+                       R"({"ecode":"0300960000030002","intro":"Use \"Settings\" > Print Options \/ door {ok}"}]},)"
+                       R"("device_error":{"ver":1,"en":[{"ecode":"0300400c","intro":"The task was canceled."},)"
+                       R"({"ecode":"03004056","intro":""},{"ecode":"03004056","intro":"Shown in another section"}]}}})";
+    std::string t;
+    assert(bambu_list_text(body, "0300_9600_0003_0001", t) == BB_TEXT && t == "Front door open. Please stay safe while printing.");
+    assert(bambu_list_text(body, "0500_0500_0002_0023", t) == BB_INTERNAL);  // empty text: Bambu Handy hides it
+    assert(bambu_list_text(body, "0300_9600_0003_0002", t) == BB_TEXT && t == "Use \"Settings\" > Print Options / door {ok}");
+    assert(bambu_list_text(body, "0300_400C", t) == BB_TEXT && t == "The task was canceled.");  // lower-case hex
+    assert(bambu_list_text(body, "0300_4056", t) == BB_TEXT && t == "Shown in another section");
+    assert(bambu_list_text(body, "0300_9600", t) == BB_NOT_LISTED);  // a prefix of a longer code is not a match
+    assert(bambu_list_text(body, "0300_9600_0003_000", t) == BB_NOT_LISTED);
+    assert(bambu_list_text("", "0300_400C", t) == BB_NOT_LISTED);
   }
 
   // Vietnamese

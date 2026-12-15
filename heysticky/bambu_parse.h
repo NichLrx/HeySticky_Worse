@@ -6,6 +6,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <strings.h>
 #include <string>
 #include <ArduinoJson.h>
 #include "lang.h"
@@ -294,31 +295,26 @@ inline const char *bambu_text(const BambuAlert &a) {
   return "";
 }
 
-// The full English list on the card (tools/bambu_errors.py): sorted lines "CODE\tmessage", CODE without underscores.
-// Binary search: about 20 short reads instead of the whole ~950 KB. F is an Arduino File (or the test's stand-in).
-template <class F> bool bambu_line(F &f, std::string &out) {
-  out.clear();
-  int c, any = 0;
-  while ((c = f.read()) >= 0) { any = 1; if (c == '\n') break; if (out.size() < 600) out += char(c); }
-  return any;
-}
-template <class F> std::string bambu_find(F &f, const char *code) {
-  std::string key, line;
+// Bambu's own error list for one printer model, the one Bambu Handy and Studio use (e.bambulab.com/query.php):
+// JSON entries {"ecode":"0300960000030001","intro":"Front door open. ..."}. An empty text means internal: Bambu's
+// apps don't show it. Returns BB_TEXT (text in out), BB_INTERNAL or BB_NOT_LISTED.
+enum : int { BB_NOT_LISTED, BB_INTERNAL, BB_TEXT };
+inline int bambu_list_text(const char *body, const char *code, std::string &out) {
+  std::string key;
   for (const char *p = code; *p; p++) if (*p != '_') key += *p;
-  size_t lo = 0, hi = f.size();  // the wanted line, if any, starts in [lo, hi); lo is always a line start
-  while (lo < hi) {
-    const size_t mid = lo + (hi - lo) / 2;
-    f.seek(mid ? mid - 1 : 0);
-    if (mid) bambu_line(f, line);  // to the first line start at or after mid
-    const size_t start = f.position();
-    if (start >= hi) { hi = mid; continue; }
-    bambu_line(f, line);
-    const size_t tab = line.find('\t');
-    const int cmp = line.compare(0, tab, key);
-    if (cmp == 0) return tab == std::string::npos ? "" : line.substr(tab + 1);
-    if (cmp < 0) lo = f.position(); else hi = mid;
+  int found = BB_NOT_LISTED;
+  for (const char *p = body; (p = strstr(p, "\"ecode\":\"")); ) {
+    p += 9;
+    if (strncasecmp(p, key.c_str(), key.size()) || p[key.size()] != '"') continue;
+    const char *o = p;
+    while (o > body && *o != '{') o--;
+    JsonDocument d;  // only this entry: parsing stops at its closing brace
+    if (deserializeJson(d, o)) continue;
+    const char *t = d["intro"] | "";
+    if (*t) { out = t; return BB_TEXT; }
+    found = BB_INTERNAL;  // the same code may have text in another section
   }
-  return "";
+  return found;
 }
 
 // The alert pop-up's title (Figma 09f).

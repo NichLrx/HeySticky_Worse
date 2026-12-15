@@ -101,16 +101,13 @@ inline void bb_temps(const BambuState &s, const BbGeo &g, int y) {
   ui_icon(ICON_SUN24, x + g.rowW - 28, iy + 4, s.air == 1 ? PAPER : INK);
 }
 
-// The alert's message: the built-in short text, else the SD card's full English list, else where to get it.
-// Bambu's text stays English in both languages.
+// The alert's message: the built-in short text, else Bambu's list for this printer model (in English, like
+// Bambu's own apps), else the code alone with where to look (Figma 09f3).
 inline String bb_alert_msg(const BambuAlert &a) {
   if (const char *t = bambu_text(a); *t) return t;
-  const String full = bb_full_text(a.code);
-  if (full.length()) return full;
-  return bb_err_list() ? TR("Bambu’s list has no text for this code. Check Bambu Handy.",
-                            "Danh sách của Bambu không có mô tả cho mã này. Xem trong Bambu Handy.")
-                       : TR("Not on the built-in list. Get the full list on the phone page.",
-                            "Không có trong danh sách sẵn có. Tải danh sách đầy đủ trên trang điện thoại.");
+  String text;
+  if (bb_text_kind(a.code, &text) == BB_TEXT) return text;
+  return TR("Not on Bambu’s list. Check Bambu Handy.", "Không có trong danh sách của Bambu. Xem trong Bambu Handy.");
 }
 
 inline void bb_ams(const BambuState &s, const BbGeo &g, int y) {
@@ -200,8 +197,14 @@ inline int g_bbBtnY = 0;      // the notice's or the alert pop-up's button, for 
 inline BambuAlert g_bbPop;      // the alert in the pop-up: it stays until Done, or until the printer clears it
 inline String g_bbAck = " ";   // " code code ": closed with Done, no pop-up again while the printer still reports them
 inline bool bb_acked(const char *code) { return g_bbAck.indexOf(String(' ') + code + ' ') >= 0; }
-// No text on Bambu's own list (ha-bambulab hides these too): only known with the full list on the card.
-inline bool bb_no_text(const BambuAlert &a) { return !*bambu_text(a) && bb_err_list() && bb_full_text(a.code).isEmpty(); }
+// Not shown (yet): internal on Bambu's list (Bambu Handy hides it), or still being looked up (no flash of a code that
+// turns out internal). After a failed lookup the code shows with "Check Bambu Handy".
+inline bool bb_hold(const BambuAlert &a) {
+  if (*bambu_text(a)) return false;
+  const int k = bb_text_kind(a.code);
+  if (k < 0 && !g_bbTextFail) g_bbTextWant = true;
+  return k == BB_INTERNAL || (k < 0 && !g_bbTextFail);
+}
 
 // 09f / 09f1 / 09f2: a new warning or error pops up in front of the screen until Done or until it ends (door closed).
 inline void draw_bambu_live(const BambuState &s) {
@@ -210,7 +213,7 @@ inline void draw_bambu_live(const BambuState &s) {
   bambu_each(s, [&](const BambuAlert &x, int) { if (bb_acked(x.code)) still += String(x.code) + ' '; });
   g_bbAck = still;
   if (g_bbPop.level && !bambu_has(s, g_bbPop.code)) g_bbPop = BambuAlert();  // ended: the pop-up goes too
-  const BambuAlert a = bambu_alert(s, [](const BambuAlert &x) { return bb_acked(x.code) || bb_no_text(x); });
+  const BambuAlert a = bambu_alert(s, [](const BambuAlert &x) { return bb_acked(x.code) || bb_hold(x); });
   if (a.level && strcmp(a.code, g_bbPop.code)) g_bbPop = a;  // the newest one
   if (!g_bbPop.level || bambu_is(s, "OFFLINE") || WiFi.status() != WL_CONNECTED) return;
   const bool land = display.width() > display.height();
