@@ -371,7 +371,11 @@ inline uint8_t *bb_get(const String &url, size_t cap, int &len, const char *what
 inline char *g_bbList = nullptr;              // guarded by g_bbLock
 inline String g_bbListModel;
 inline volatile bool g_bbListWant = false;    // 09 met an alert while the list isn't loaded
-inline volatile bool g_bbTextFail = false;    // the fetch failed on this visit: codes show with "Check Bambu Handy"
+inline volatile bool g_bbTextFail = false;    // the fetch failed BB_LIST_TRIES times on this visit: codes show with "Check Bambu Handy"
+constexpr int BB_LIST_TRIES = 3;               // a failed fetch is tried again BB_LIST_WAIT later, up to this many times in all
+constexpr uint32_t BB_LIST_WAIT = 30000;
+inline int g_bbListTries = 0;                 // failed fetches on this visit
+inline uint32_t g_bbListAt = 0;               // millis() before which no fetch is tried
 inline volatile bool g_bbTextNew = false;     // the list just arrived (or failed): redraw now
 
 inline String bb_model() { return cfg_get("bb_sn").substring(0, 3); }
@@ -406,11 +410,19 @@ inline void bb_list_tend() {
   xSemaphoreGive(g_bbLock);
   if (other) bb_list_set(nullptr, "");  // another printer was chosen
   if (!g_bbList && !g_bbTextFail && (g_bbListWant || (g_bbSeen && busy))) {
+    if (int32_t(millis() - g_bbListAt) < 0) { g_bbListWant = false; return; }  // waiting to try again
     int len = 0;
     const String model = bb_model();
     char *body = reinterpret_cast<char *>(bb_get(BB_HMS + model, BB_HMS_MAX, len, "error list"));
-    if (body) bb_list_set(body, model);
-    else g_bbTextFail = true;
+    if (body) {
+      bb_list_set(body, model);
+      g_bbListTries = 0;
+    } else if (++g_bbListTries < BB_LIST_TRIES) {  // alerts stay held, as while loading: no redraw yet
+      g_bbListAt = millis() + BB_LIST_WAIT;
+      Serial.printf("[bambu] error list: try %d of %d failed, again in %u s\n", g_bbListTries, BB_LIST_TRIES, BB_LIST_WAIT / 1000);
+      g_bbListWant = false;
+      return;
+    } else g_bbTextFail = true;
     g_bbTextNew = true;
     g_bbDirty = true;
   } else if (g_bbList && g_bbSeen && !busy && !alerts) {
@@ -571,7 +583,9 @@ inline void bambu_run(bool want) {
     g_bb = BambuState();
     xSemaphoreGive(g_bbLock);
     g_bbSeen = 0;
-    g_bbTextFail = false;  // a new visit tries again
+    g_bbTextFail = false;  // a new visit tries again, at once
+    g_bbListTries = 0;
+    g_bbListAt = millis();
     g_bbRun = true;
     xTaskCreatePinnedToCore(bb_task, "bambu", 12288, nullptr, 1, &g_bbTask, 0);
   } else if (!want) g_bbRun = false;

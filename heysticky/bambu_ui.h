@@ -198,7 +198,7 @@ inline BambuAlert g_bbPop;      // the alert in the pop-up: it stays until Done,
 inline String g_bbAck = " ";   // " code code ": closed with Done, no pop-up again while the printer still reports them
 inline bool bb_acked(const char *code) { return g_bbAck.indexOf(String(' ') + code + ' ') >= 0; }
 // Not shown (yet): internal on Bambu's list (Bambu Handy hides it), or still being looked up (no flash of a code that
-// turns out internal). After a failed lookup the code shows with "Check Bambu Handy".
+// turns out internal), including the waits between retries. After the last failed fetch the code shows with "Check Bambu Handy".
 inline bool bb_hold(const BambuAlert &a) {
   if (*bambu_text(a)) return false;
   const int k = bb_lookup(a.code);
