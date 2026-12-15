@@ -29,7 +29,8 @@ inline volatile bool g_bbDirty = false;  // a report changed something on screen
 inline volatile bool g_bbAuthFail = false;  // the token was refused: sign in again
 inline volatile bool g_bbRun = false;    // the worker should run (09 is open)
 inline volatile bool g_bbPicWant = false;
-inline volatile bool g_bbPicNew = false;  // a picture just arrived: show it now, not at the next minute
+inline volatile bool g_bbPicNew = false;  // a fetch just ended: show its picture (or the logo) now, not at the next minute
+inline volatile bool g_bbPicFail = false;  // the last fetch failed: the logo; until then the square stays blank (a logo under the picture ghosts)
 inline volatile uint32_t g_bbSeen = 0;   // millis() of the last report
 inline uint8_t *g_bbPic = nullptr, *g_bbPicH = nullptr;  // 1-bit plate pictures (MSB first), null = no picture (logo)
 inline String g_bbPicTask;               // the task the picture belongs to
@@ -513,7 +514,9 @@ inline void bb_task(void *) {
       const String task = g_bb.task;
       xSemaphoreGive(g_bbLock);
       g_bbPicTask = task;
-      g_bbPicNew = bb_fetch_picture(task);
+      g_bbPicFail = false;  // blank while it loads
+      g_bbPicFail = !bb_fetch_picture(task);
+      g_bbPicNew = true;
       g_bbDirty = true;
     }
     if (millis() - pushed >= BB_PUSHALL_MS) {

@@ -77,7 +77,7 @@ inline void bb_picture(const BbGeo &g) {
   const uint8_t *bits = g.pic == BB_PIC ? g_bbPic : g_bbPicH;
   ui_card(g.picX, g.picY, g.pic, g.pic, 12, 2);  // first: the card fills its inside with paper
   if (bits) display.drawBitmap(g.picX, g.picY, bits, g.pic, g.pic, INK);  // ink only, the border stays
-  else ui_icon(ICON_BAMBU64, g.picX + (g.pic - 64) / 2, g.picY + (g.pic - 64) / 2);  // 09 (no picture)
+  else if (g_bbPicFail) ui_icon(ICON_BAMBU64, g.picX + (g.pic - 64) / 2, g.picY + (g.pic - 64) / 2);  // 09 (no picture)
 }
 
 inline void bb_temps(const BambuState &s, const BbGeo &g, int y) {
