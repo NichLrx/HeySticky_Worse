@@ -7,7 +7,7 @@
 #include <string.h>
 #include <strings.h>
 
-constexpr const char *FW_VERSION = "1.5.1";
+constexpr const char *FW_VERSION = "1.5.2";
 
 // GitHub release tag ("v1.2.0" or "1.2.0") newer than the running version? A tag that isn't x.y.z never is.
 inline bool ver_newer(const char *tag, const char *cur) {
