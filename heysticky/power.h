@@ -147,6 +147,17 @@ inline bool battery_empty() {
   return ++low >= 2;
 }
 
+// Asleep or awake on Home: already on Home only the status bar changes (moon, crossed Wi-Fi), so a partial
+// refresh of it; from any other screen Home is a screen change (show(): full refresh).
+inline void sleep_home() {
+  if (g_screen != SCR_HOME || g_redraw) { show(SCR_HOME); return; }
+  g_shown.battery = ui_battery_pct();
+  g_shown.wifi = ui_online();
+  g_shown.plugged = g_plugged;
+  ui_status_bar(g_shown.battery);
+  ui_partial(0, 0, W, 40, g_asleep ? INT_MAX : FULL_EVERY);  // asleep: the hourly full refresh clears ghosts
+}
+
 inline void power_sleep() {
   Battery b0;
   hw_battery_read(b0);
@@ -155,7 +166,7 @@ inline void power_sleep() {
   const bool stay = editor_screen() || gs_screen(g_screen);  // Get started: no Home behind it yet
   g_asleep = true;
   wifi_off();  // first, so the sleep screen already shows the crossed Wi-Fi
-  if (!stay) show(SCR_HOME);  // 01b / 01d
+  if (!stay) sleep_home();  // 01b / 01d
   else if (g_screen == SCR_BOOK) { g_menu = false; show(SCR_BOOK); }  // the page stays, with the moon
   touch_power(false);
   setCpuFrequencyMhz(80);
@@ -194,7 +205,7 @@ inline void power_sleep() {
   touch_power(true);
   g_asleep = false;
   g_lastInput = millis();
-  if (!stay) show(SCR_HOME);
+  if (!stay) sleep_home();
   else if (g_screen == SCR_BOOK) show(SCR_BOOK);  // moon gone
 }
 
