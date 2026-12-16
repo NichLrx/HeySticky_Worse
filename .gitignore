@@ -6,6 +6,7 @@ libs/
 .env
 PLAN.md
 PLAN_AI.md
+TEST.md
 .archify
 __pycache__/
 graphify-out/
