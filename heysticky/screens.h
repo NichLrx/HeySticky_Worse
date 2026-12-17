@@ -16,7 +16,7 @@
 enum Screen : uint8_t { SCR_HOME, SCR_APPS, SCR_APPS2, SCR_WEBSETUP, SCR_TODO, SCR_TASK, SCR_DATE, SCR_TIME, SCR_DELTASK, SCR_NOSD,
                        SCR_NOTES, SCR_NOTE, SCR_DELNOTE, SCR_DISCARD, SCR_TNPOP, SCR_SDBAD,
                        SCR_LIBRARY, SCR_BOOK, SCR_CONTENTS, SCR_BOOKERR, SCR_RDFONT, SCR_RDNOSD, SCR_LISTEN, SCR_WORKING, SCR_REVIEW, SCR_DONE, SCR_FAILED,
-                       SCR_BAMBU, SCR_BBWARN, SCR_USAGE, SCR_USPAIR, SCR_USCONFIRM, SCR_USWARN,
+                       SCR_BAMBU, SCR_BBWARN, SCR_BBLIST, SCR_USAGE, SCR_USPAIR, SCR_USCONFIRM, SCR_USWARN,
                        SCR_GSWELCOME, SCR_GSLANG, SCR_GSSCAN, SCR_GSDONE,  // 00a-00c Get started
                        SCR_SETTINGS, SCR_CONFIG, SCR_TEMP, SCR_ABOUT, SCR_SDCARD, SCR_FILES, SCR_TNMOVE, SCR_TNFAIL, SCR_UPDATE,
                        SCR_LANGFONT, SCR_SYSLANG, SCR_USERFONT, SCR_SLEEP, SCR_SOUND,
@@ -214,6 +214,8 @@ inline void draw_screen();
 inline void open_bambu() {  // on battery, 09a first: this screen never sleeps
   ui_battery_pct();
   g_bbWarned = false;
+  g_bbAck = " ";  // an alert still on pops up again
+  g_bbPop = BambuAlert();
   g_bbRot = bb_rotation();
   show(!g_plugged && bb_ready() ? SCR_BBWARN : SCR_BAMBU);
 }
@@ -291,26 +293,31 @@ inline void usage_loop() {
   }
 }
 
-// While 09 is open: MQTT runs (bambu.h); a change redraws at once when the state word changes, else once a minute;
+// While 09 is open: MQTT runs (bambu.h); a change redraws at once when the state word or the alert changes, else
+// once a minute;
 // turning the Sticky redraws in the new orientation.
 inline void bambu_loop() {
   static uint32_t drawn = 0, imuAt = 0;
   static String label;
-  const bool on = g_screen == SCR_BAMBU;
+  const bool on = g_screen == SCR_BAMBU || g_screen == SCR_BBLIST;  // 09h keeps the printer live too
   bambu_run(on);
   if (!on) { label = ""; return; }
-  if (millis() - imuAt >= 1000 && !bb_notice_needed()) {
+  if (g_screen == SCR_BAMBU && millis() - imuAt >= 1000 && !bb_notice_needed()) {  // 09h stays upright
     imuAt = millis();
     const uint8_t r = bb_rotation();
     if (r != g_bbRot) { g_bbRot = r; Serial.printf("[bambu] rotation %d\n", r); drawn = millis(); show(SCR_BAMBU); return; }
   }
   if (!g_bbDirty) return;
-  const String now = bambu_label(bambu_now());
-  if (now != label || millis() - drawn >= 60000 || bb_notice_needed() || g_bbPicNew) {
+  const BambuState st = bambu_now();
+  String now = bambu_label(st);
+  bambu_each(st, [&](const BambuAlert &a, int) { now += a.code; });  // any new warning or error redraws at once
+  if (now != label || millis() - drawn >= 60000 || bb_notice_needed() || g_bbPicNew || g_bbTextNew) {
     g_bbDirty = false;
     g_bbPicNew = false;
+    g_bbTextNew = false;
     label = now;
     drawn = millis();
+    if (g_screen == SCR_BBLIST && bb_alerts(st).empty()) { show(SCR_BAMBU); return; }  // all clear: back to 09
     draw_screen();
     ui_partial(0, 0, display.width(), display.height());
   }
@@ -394,6 +401,7 @@ inline void draw_screen() {
     case SCR_FAILED: draw_failed(); break;
     case SCR_BAMBU: draw_bambu(); break;
     case SCR_BBWARN: draw_bbwarn(); break;
+    case SCR_BBLIST: draw_bb_list(); break;
   }
 }
 
@@ -853,6 +861,7 @@ inline bool scrolls(int d) {  // d = +1 next / later, -1 previous / earlier; fal
     if (g_usPage != before) { draw_screen(); ui_partial(0, 0, display.width(), display.height()); }
   }
   else if (g_screen == SCR_RDFONT) loop_page(g_rdFontPage, rdfont_pages(), d);
+  else if (g_screen == SCR_BBLIST) loop_page(g_bbListPage, bb_list_pages(), d);
   else if (g_screen == SCR_BOOK && g_menu) { hw_beep(); g_menu = false; g_redraw = true; }  // any move closes the menu
   else if (g_screen == SCR_BOOK) book_turn(d);
   else return false;
@@ -864,6 +873,7 @@ inline void back() {
   else if (settings_screen(g_screen)) go(settings_parent());
   else if (g_screen == SCR_APPS || g_screen == SCR_NOSD || g_screen == SCR_TODO || g_screen == SCR_NOTES) go(g_screen == SCR_APPS ? SCR_HOME : SCR_APPS);
   else if (g_screen == SCR_NOTE) go(SCR_NOTES);
+  else if (g_screen == SCR_BBLIST) go(SCR_BAMBU);
   else if (g_usFromInt && us_screen(g_screen)) { g_usFromInt = false; go(SCR_INTEG); }  // 10g from Add a Mac
   else if (g_screen == SCR_BAMBU || g_screen == SCR_BBWARN || g_screen == SCR_USWARN || g_screen == SCR_APPS2 || us_screen(g_screen)) go(SCR_APPS);
   else if (g_screen == SCR_BOOK && g_menu) { hw_beep(); g_menu = false; g_redraw = true; }
@@ -872,7 +882,8 @@ inline void back() {
   else if (g_screen == SCR_RDFONT) { hw_beep(); font_back(); }
   else if (g_screen == SCR_LIBRARY || g_screen == SCR_RDNOSD) { rd::close(); go(SCR_APPS); }
 }
-inline bool scroll_screen() { return g_screen == SCR_NOTE || g_screen == SCR_FILES || g_screen == SCR_BOOK || g_screen == SCR_USAGE; }  // UP / DOWN scroll (book: turn pages; AI Usage: Claude / Codex)
+inline bool scroll_screen() { return g_screen == SCR_NOTE || g_screen == SCR_FILES || g_screen == SCR_BOOK || g_screen == SCR_USAGE ||
+                                     (g_screen == SCR_BBLIST && bb_list_pages() > 1); }  // 09h: one page = DOWN goes back  // UP / DOWN scroll (book: turn pages; AI Usage: Claude / Codex)
 inline void button_down() { if (scroll_screen()) scrolls(1); else back(); }
 inline void button_up() { if (scroll_screen()) scrolls(-1); else if (g_screen == SCR_HOME) go(SCR_APPS); else if (g_screen == SCR_APPS) go(SCR_APPS2); }
 // Home asks first (02j) instead of losing a changed deadline.
@@ -1068,7 +1079,7 @@ inline void on_touch_up(int16_t x0, int16_t y0, int16_t x1, int16_t y1) {
   const int dy = y1 - y0;
   if (abs(dy) > 80 && abs(dy) > abs(dx) && scrolls(dy < 0 ? 1 : -1)) return;  // drag up = later / next page, like a phone
   if (swipe && (g_screen == SCR_HOME || g_screen == SCR_APPS || g_screen == SCR_APPS2 || g_screen == SCR_TODO || g_screen == SCR_NOTES || g_screen == SCR_NOTE || g_screen == SCR_NOSD ||
-                g_screen == SCR_BAMBU || g_screen == SCR_BBWARN || g_screen == SCR_USWARN || us_screen(g_screen) || settings_screen(g_screen) || reader_screen(g_screen))) {
+                g_screen == SCR_BAMBU || g_screen == SCR_BBWARN || g_screen == SCR_BBLIST || g_screen == SCR_USWARN || us_screen(g_screen) || settings_screen(g_screen) || reader_screen(g_screen))) {
     if (dx > 0 && g_screen == SCR_USAGE && g_usPage > 0) scrolls(-1);  // previous page: Codex -> Claude; only 1/2 goes back
     else if (dx > 0) back();
     else if (g_screen == SCR_HOME) go(SCR_APPS);
@@ -1193,7 +1204,21 @@ inline void on_touch_up(int16_t x0, int16_t y0, int16_t x1, int16_t y1) {
     case SCR_FAILED: failed_tap(x0, y0); return;
     case SCR_BBWARN: if (in(x0, y0, 40, g_bbBtnY, 400, 72)) { hw_beep(); g_bbWarned = true; show(SCR_BAMBU); } return;
     case SCR_USWARN: if (in(x0, y0, 40, g_bbBtnY, 400, 72)) { hw_beep(); show(SCR_USAGE); } return;
-    case SCR_BAMBU: if (bb_notice_needed() && in(x0, y0, 40, g_bbBtnY, 400, 72)) { hw_beep(); show(SCR_WEBSETUP); } return;
+    case SCR_BAMBU:
+      if (bb_notice_needed()) { if (in(x0, y0, 40, g_bbBtnY, 400, 72)) { hw_beep(); show(SCR_WEBSETUP); } }
+      else if (g_bbPop.level && in(x0, y0, 40, g_bbBtnY, display.width() - 80, 72)) {  // Done
+        hw_beep();
+        g_bbAck += String(g_bbPop.code) + ' ';
+        g_bbPop = BambuAlert();
+        show(SCR_BAMBU);
+      } else if (!g_bbPop.level && bb_picture_hit(x0, y0) && !bb_alerts(bambu_now()).empty()) {  // 09g: the badge opens 09h
+        hw_beep();
+        bb_ack_all();
+        g_bbListPage = 0;
+        show(SCR_BBLIST);
+      }
+      return;
+    case SCR_BBLIST: return;
     case SCR_NOTE: note_view_tap(x0, y0); return;
     case SCR_DELNOTE:
       if (in(x0, y0, 40, 705, 193, 79)) {

@@ -1,5 +1,6 @@
 // Bambu Lab Monitor screens. Coordinates from Figma: "09 Bambu Lab — Printing" (480x800), its "(horizontal)" copy
-// (800x480, picked by the IMU), "09b Idle", "09c Offline", "09a Plug in (on battery)" and "09d Not signed in".
+// (800x480, picked by the IMU), "09b Idle", "09c Offline", "09a Plug in (on battery)", "09d Not signed in" and
+// "09f" (a printer warning or error, in front of the screen until Done).
 #pragma once
 #include "ui.h"
 #include "settings_ui.h"  // set_rotlock
@@ -76,7 +77,7 @@ inline void bb_picture(const BbGeo &g) {
   const uint8_t *bits = g.pic == BB_PIC ? g_bbPic : g_bbPicH;
   ui_card(g.picX, g.picY, g.pic, g.pic, 12, 2);  // first: the card fills its inside with paper
   if (bits) display.drawBitmap(g.picX, g.picY, bits, g.pic, g.pic, INK);  // ink only, the border stays
-  else ui_icon(ICON_BAMBU64, g.picX + (g.pic - 64) / 2, g.picY + (g.pic - 64) / 2);  // 09 (no picture)
+  else if (g_bbPicFail) ui_icon(ICON_BAMBU64, g.picX + (g.pic - 64) / 2, g.picY + (g.pic - 64) / 2);  // 09 (no picture)
 }
 
 inline void bb_temps(const BambuState &s, const BbGeo &g, int y) {
@@ -98,6 +99,15 @@ inline void bb_temps(const BambuState &s, const BbGeo &g, int y) {
   ui_text(F_B22, "/", x + g.rowW / 2 - 7, iy + 2, 29);
   if (s.air == 1) bb_grey(x + g.rowW - 32, iy, 32, 32, 8);
   ui_icon(ICON_SUN24, x + g.rowW - 28, iy + 4, s.air == 1 ? PAPER : INK);
+}
+
+// The alert's message: the built-in short text, else Bambu's list for this printer model (in English, like
+// Bambu's own apps), else the code alone with where to look (Figma 09f3).
+inline String bb_alert_msg(const BambuAlert &a) {
+  if (const char *t = bambu_text(a); *t) return t;
+  String text;
+  if (bb_lookup(a.code, &text) == BB_TEXT) return text;
+  return TR("Not on Bambu’s list. Check Bambu Handy.", "Không có trong danh sách của Bambu. Xem trong Bambu Handy.");
 }
 
 inline void bb_ams(const BambuState &s, const BbGeo &g, int y) {
@@ -136,7 +146,7 @@ inline void bb_ams(const BambuState &s, const BbGeo &g, int y) {
 }
 
 // 09 / 09 (horizontal) / 09b / 09c, in the rotation already set.
-inline void draw_bambu_live(const BambuState &s) {
+inline void draw_bambu_body(const BambuState &s) {
   const bool land = display.width() > display.height();
   const BbGeo &g = land ? BB_L : BB_P;
   display.fillScreen(PAPER);
@@ -183,6 +193,102 @@ inline void draw_bambu_live(const BambuState &s) {
   if (s.ams) bb_ams(s, g, land ? g.aY : 460);
 }
 
+inline int g_bbBtnY = 0;      // the notice's or the alert pop-up's button, for its tap
+inline BambuAlert g_bbPop;      // the alert in the pop-up: it stays until Done, or until the printer clears it
+inline String g_bbAck = " ";   // " code code ": closed with Done, no pop-up again while the printer still reports them
+inline bool bb_acked(const char *code) { return g_bbAck.indexOf(String(' ') + code + ' ') >= 0; }
+// Not shown (yet): internal on Bambu's list (Bambu Handy hides it), or still being looked up (no flash of a code that
+// turns out internal), including the waits between retries. After the last failed fetch the code shows with "Check Bambu Handy".
+inline bool bb_hold(const BambuAlert &a) {
+  if (*bambu_text(a)) return false;
+  const int k = bb_lookup(a.code);
+  if (k < 0 && !g_bbTextFail) g_bbListWant = true;
+  return k == BB_INTERNAL || (k < 0 && !g_bbTextFail);
+}
+
+inline std::vector<BambuAlert> bb_alerts(const BambuState &s) { return bambu_alerts(s, bb_hold); }
+
+// 09g / 09g1: how many alerts are on (closed with Done or not), on the picture's top-right corner like a phone app's.
+inline void bb_badge(const BbGeo &g, int n) {
+  if (n <= 0) return;
+  const int cx = g.picX + g.pic - 4, cy = g.picY + 4;
+  display.fillCircle(cx, cy, 22, PAPER);  // the white ring keeps it apart from the picture's border
+  display.fillCircle(cx, cy, 19, INK);
+  ui_text(F_B22, String(min(n, 9)), cx, cy - 15, 29, AL_CENTER, PAPER, INK);
+}
+inline bool bb_picture_hit(int x, int y) {
+  const BbGeo &g = display.width() > display.height() ? BB_L : BB_P;
+  return x >= g.picX && x < g.picX + g.pic + 20 && y >= g.picY - 20 && y < g.picY + g.pic;  // the badge pokes out top right
+}
+inline void bb_ack_all() {  // 09h seen: these don't pop up again on 09 while they're still on
+  for (const BambuAlert &a : bb_alerts(bambu_now())) if (!bb_acked(a.code)) g_bbAck += String(a.code) + ' ';
+  g_bbPop = BambuAlert();
+}
+
+// 09h / 09h1: the alerts the printer still reports, errors first, as cards; pages turned with up / down (or a drag).
+// Always upright, like 09d.
+constexpr int BBL_TOP = 128, BBL_GAP = 16, BBL_BOTTOM = 784, BBL_PAGED = 742;  // PAGED: above the "1/2" counter
+inline int g_bbListPage = 0;  // opening 09h starts at the first page
+struct BbCard { BambuAlert a; String msg; int h; };
+inline std::vector<BbCard> bb_cards() {
+  std::vector<BbCard> v;
+  for (const BambuAlert &a : bb_alerts(bambu_now())) {
+    const String msg = bb_alert_msg(a);
+    v.push_back({a, msg, 16 + 34 + 10 + 26 * ui_wrap(F_R20, msg, 56, 0, 368, 26, 4, AL_LEFT, false) + 16});
+  }
+  return v;
+}
+inline std::vector<int> bb_card_pages(const std::vector<BbCard> &c) {
+  std::vector<int> h;
+  for (const BbCard &x : c) h.push_back(x.h);
+  return bambu_pages(h, BBL_TOP, BBL_GAP, BBL_BOTTOM, BBL_PAGED);
+}
+inline int bb_list_pages() { return bb_card_pages(bb_cards()).size(); }
+
+inline void draw_bb_list() {
+  if (display.getRotation() != 1) display.setRotation(1);
+  const std::vector<BbCard> cards = bb_cards();
+  const std::vector<int> starts = bb_card_pages(cards);
+  const int pages = starts.size();
+  g_bbListPage = constrain(g_bbListPage, 0, pages - 1);  // alerts ended: never past the last page
+  display.fillScreen(PAPER);
+  ui_status_bar(ui_battery_pct());
+  ui_topbar(TR("Warnings", "Cảnh báo"), String(cards.size()));
+  const int end = g_bbListPage + 1 < pages ? starts[g_bbListPage + 1] : int(cards.size());
+  int y = BBL_TOP;
+  for (int i = starts[g_bbListPage]; i < end; i++) {
+    const BbCard &c = cards[i];
+    ui_card(40, y, 400, c.h, 12, 2);
+    const bool err = c.a.level == BB_ERROR;
+    const char *lv = bambu_alert_title(c.a);
+    const int pw = ui_width(F_B20, lv) + 24;
+    if (err) display.fillRoundRect(56, y + 16, pw, 34, 8, INK);
+    else ui_card(56, y + 16, pw, 34, 8, 2);
+    ui_text(F_B20, lv, 68, y + 20, 26, AL_LEFT, err ? PAPER : INK, err ? INK : PAPER);
+    ui_text(F_B20, c.a.code, 56 + pw + 10, y + 20, 26);
+    ui_wrap(F_R20, c.msg, 56, y + 60, 368, 26, 4);
+    y += c.h + BBL_GAP;
+  }
+  if (pages > 1) ui_page_counter(String(g_bbListPage + 1) + "/" + pages);
+}
+
+// 09f / 09f1 / 09f2: a new warning or error pops up in front of the screen until Done or until it ends (door closed).
+inline void draw_bambu_live(const BambuState &s) {
+  draw_bambu_body(s);
+  String still = " ";  // a closed alert that has ended is forgotten: if it comes back, it pops up again
+  bambu_each(s, [&](const BambuAlert &x, int) { if (bb_acked(x.code)) still += String(x.code) + ' '; });
+  g_bbAck = still;
+  if (g_bbPop.level && !bambu_has(s, g_bbPop.code)) g_bbPop = BambuAlert();  // ended: the pop-up goes too
+  const BambuAlert a = bambu_alert(s, [](const BambuAlert &x) { return bb_acked(x.code) || bb_hold(x); });
+  if (a.level && strcmp(a.code, g_bbPop.code)) g_bbPop = a;  // the newest one
+  if (bambu_is(s, "OFFLINE") || WiFi.status() != WL_CONNECTED) return;
+  const bool land = display.width() > display.height();
+  bb_badge(land ? BB_L : BB_P, bambu_alerts(s, bb_hold).size());
+  if (!g_bbPop.level) return;
+  g_bbBtnY = ui_popup(land ? 40 : 112, (land ? BB_L : BB_P).foot, 40, display.width() - 80, bambu_alert_title(g_bbPop),
+                      g_bbPop.code, bb_alert_msg(g_bbPop), TR("Done", "Xong"));
+}
+
 // 09a / 09d / 10f (portrait): the pop-up between the top bar (y 112) and the bottom margin (y 784). Returns the button's y.
 inline int draw_bb_popup(const String &head, const String &sub, const String &body, const String &btn,
                          const char *title = "Bambu Lab") {
@@ -192,7 +298,6 @@ inline int draw_bb_popup(const String &head, const String &sub, const String &bo
   return ui_popup(112, 784, 40, 400, head, sub, body, btn);
 }
 
-inline int g_bbBtnY = 0;  // the notice's button, for its tap
 
 inline void draw_bbwarn() {  // 09a: opened on battery
   g_bbBtnY = draw_bb_popup(TR("Plug in USB power", "Cắm nguồn USB"), "",
