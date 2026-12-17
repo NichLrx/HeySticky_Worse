@@ -29,9 +29,8 @@ inline AiCfg ai_cfg() {  // an empty AI URL or key means the speech-to-text one
   const String order = cfg_get("ai_order");  // 06h2 Advanced: a Provider list wins over Mode
   c.route = {is_openrouter(c.url), order.isEmpty() ? cfg_get("ai_sort") : String(), order, cfg_get("ai_zdr", "1") != "0"};
   c.plain = cfg_get("ai_plain") == "1";
-  if (g_sdOk && !c.plain && cfg_get("ai_instr", "1") == "1") {  // 06h Note instructions toggle
-    File f = SD.open(NOTE_INSTR_PATH);
-    if (f) { c.instr = read_upto(f, NOTE_INSTR_MAX * 4); f.close(); }
+  if (tn_up() && !c.plain && cfg_get("ai_instr", "1") == "1") {  // 06h Note instructions toggle
+    c.instr = file_text(tn_fs(), NOTE_INSTR_PATH);
   }
   return c;
 }

@@ -209,7 +209,7 @@ button{font:inherit;color:#000;cursor:pointer}
 .r .ck{flex:none;width:18px;height:18px}.r .i{background:none;border:0;padding:6px;margin:-6px -6px -6px 0;display:flex}
 .r .ch{font-size:22px;line-height:1}svg{display:block;flex:none}
 h2{font-size:13px;font-weight:600;margin:0 0 8px}.note{font-size:13px;margin:-14px 0 22px}.note button{background:none;border:0;padding:0;text-decoration:underline;font-size:13px}.note a{color:#000;font-weight:700}
-label{display:block;font-size:14px;font-weight:600;margin:10px 0 6px}label:first-child{margin-top:0}
+label{display:block;font-size:14px;font-weight:600;margin:10px 0 6px}input.bad{border-width:3px}.req{font-size:14px;font-weight:600;margin:6px 0 0}label:first-child{margin-top:0}
 input{width:100%;height:47px;font:inherit;padding:0 14px;border:2px solid #000;border-radius:8px;background:#fff;color:#000}
 .city{position:relative}.sug{position:absolute;left:0;right:0;top:100%;margin-top:4px;background:#fff;border:2px solid #000;border-radius:8px;z-index:1;overflow:hidden}
 .sug button{display:block;width:100%;text-align:left;padding:10px 14px;background:#fff;border:0;border-top:1px solid #000}
@@ -276,7 +276,7 @@ select{width:100%;height:47px;font:inherit;padding:0 40px 0 14px;border:2px soli
 <button class="r" id="rbk"><svg class="ico" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/></svg><b class="n" id="lb">Reader</b><span class="ch">›</span></button>
 <button class="r" id="rb"><svg class="ico" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m8 2 1.88 1.88"/><path d="M14.12 3.88 16 2"/><path d="M9 7.13v-1a3 3 0 1 1 6 0v1"/><path d="M12 20c-3.3 0-6-2.7-6-6v-3a4 4 0 0 1 4-4h4a4 4 0 0 1 4 4v3c0 3.3-2.7 6-6 6"/><path d="M12 20v-9"/><path d="M6.53 9C4.6 8.8 3 7.1 3 5"/><path d="M6 13H2"/><path d="M3 21c0-2.1 1.7-3.9 3.8-4"/><path d="M20.97 5c0 2.1-1.6 3.8-3.5 4"/><path d="M22 13h-4"/><path d="M17.2 17c2.1.1 3.8 1.9 3.8 4"/></svg><b class="n" id="lbg" style="flex:none">Report a bug</b><span id="bi" hidden><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9.5"/><path d="M12 11v6"/><circle cx="12" cy="7.5" r=".6" fill="currentColor"/></svg></span><span style="flex:1"></span><span class="ch">›</span></button></div><p class="foot" id="foot"></p></div>
 <form class="c" id="v-profile" hidden>
-<label for="name" id="lname">Your name</label><input id="name" maxlength="32">
+<label for="name" id="lname">Your name</label><input id="name" maxlength="32"><p class="req" id="nreq" hidden>Required field</p>
 <label for="city" id="lcity">City (for weather)</label><div class="city"><input id="city" maxlength="64" autocomplete="off"><div class="sug" id="sug" hidden></div></div>
 <button class="btn k" id="save">✓&nbsp; Save to Sticky</button></form>
 <div class="c" id="v-wifi" hidden></div>
@@ -326,7 +326,7 @@ async function load(){try{S=await(await api('/api/status')).json()}catch(e){retu
 
 function go(v,d){view=v;det=d||'';dirty=()=>false;
  if(v==='setup')counts();if(v==='todo')todoView();if(v==='task')taskView();if(v==='notes')notesView();if(v==='reader')readerView();if(v==='books')booksView();if(v==='rfonts')rfontsView();if(v==='note')noteView();if(v==='noteed')noteEdView();if(v==='bug')bugView();
- if(v==='profile'){$('name').value=S.name||'';$('city').value=S.city||'';lat=lon='';$('sug').hidden=true;$('save').textContent=GS?L('✓  Finish','✓  Hoàn tất'):L('✓  Save to Sticky','✓  Lưu vào Sticky')}
+ if(v==='profile'){$('name').value=S.name||'';nameOk(true);$('city').value=S.city||'';lat=lon='';$('sug').hidden=true;$('save').textContent=GS?L('✓  Finish','✓  Hoàn tất'):L('✓  Save to Sticky','✓  Lưu vào Sticky')}
  if(v==='gsdone'){const b=E('button',{className:'btn k',textContent:L('Done','Xong')});
   b.onclick=async()=>{b.disabled=true;spinBox(L('Turning off the hotspot…','Đang tắt điểm phát…'),L('Your phone goes back to its own Wi-Fi.','Điện thoại sẽ quay về Wi-Fi của bạn.'));  // 06y2a, until the phone leaves
    try{await api('/api/gs_done',{})}catch(e){}};  // the hotspot goes off: the phone returns to its own Wi-Fi
@@ -373,7 +373,7 @@ function render(){
  $('lbg').textContent=L('Report a bug','Báo lỗi');$('rb').classList.toggle('off',!S.home);$('bi').hidden=!!S.home;
  $('lp').textContent=L('Profile','Hồ sơ');$('lf').textContent=L('Font book','Sổ tay phông chữ');$('li').textContent=L('Integrations','Tích hợp');
  $('foot').textContent=L('Keys are stored only on this Sticky. They are never part of the firmware file you flash or share.','Khoá chỉ được lưu trên Sticky này, không bao giờ nằm trong file firmware bạn nạp hay chia sẻ.');
- $('lname').textContent=L('Your name','Tên của bạn');$('lcity').textContent=L('City (for weather)','Thành phố (cho thời tiết)');
+ $('lname').textContent=L('Your name','Tên của bạn');$('name').placeholder=L('Enter your name.','Nhập tên của bạn.');$('nreq').textContent=L('Required field','Bắt buộc');$('lcity').textContent=L('City (for weather)','Thành phố (cho thời tiết)');
  $('pv').textContent=S.name||'';$('wv').textContent=S.wifi_on===false?L('Off','Tắt'):cur||L('Not connected','Chưa kết nối');
  if(view==='wifi'&&GS){const o=E('div',{className:'r'},E('span',{className:'ck'}),E('span',{className:'n',textContent:L('Other…','Khác…')}));o.onclick=()=>sheet('');
   $('v-wifi').replaceChildren(E('h2',{textContent:L('NETWORKS','MẠNG')}),E('div',{className:'g'},...S.scan.map(n=>row(n,{tap:()=>n.enc?sheet(n.ssid):join(n.ssid,'')})),o))}
@@ -435,7 +435,10 @@ c.oninput=()=>{lat=lon='';clearTimeout(t);const q=c.value.trim();
    b.onclick=()=>{c.value=p.name;lat=p.lat;lon=p.lon;l.hidden=true};l.append(b)}
   l.hidden=!l.children.length}catch(e){l.hidden=true}},300)};
 document.addEventListener('click',e=>{if(!l.contains(e.target)&&e.target!==c)l.hidden=true});
+// 06l1 / 06y1b: the name can't be left blank; Required field shows until one is typed.
+function nameOk(ok){$('name').classList.toggle('bad',!ok);$('nreq').hidden=ok;return ok}$('name').oninput=()=>nameOk(true);
 $('v-profile').onsubmit=async e=>{e.preventDefault();const b=$('save');
+ if(!nameOk(!!$('name').value.trim()))return $('name').focus();
  if(GS)spinBox(L('Finishing setup…','Đang hoàn tất…'),L('Saving your name and city on the Sticky.','Đang lưu tên và thành phố vào Sticky.'));  // 06y1a
  try{const r=await api('/api/save',{name:$('name').value,city:c.value,lat,lon});if(!r.ok)throw 0;
   if(GS){close();go('gsdone');return}
@@ -707,8 +710,8 @@ const sw=on=>E('input',{type:'checkbox',className:'sw',checked:on});
 async function getJ(p){try{const r=await api(p);if(r.status===503)throw 503;if(!r.ok)throw 0;return await r.json()}
  catch(e){alertBox(e===503?L('Put a microSD card in the Sticky first.','Hãy lắp thẻ microSD vào Sticky trước.'):L('Couldn\'t reach the Sticky','Không kết nối được Sticky'));return null}}
 async function post(p,b){let r;try{r=await api(p,b)}catch(e){r={status:0}}ST=r.status;if(r.ok)return r;
- alertBox(ST===503?L('Put a microSD card in the Sticky first.','Hãy lắp thẻ microSD vào Sticky trước.'):ST===409||ST===404?L('Changed on the Sticky','Đã thay đổi trên Sticky'):ST===413?L('The note is too long','Ghi chú quá dài'):ST?L('Couldn\'t save','Không lưu được'):L('Couldn\'t reach the Sticky','Không kết nối được Sticky'),
-  ST===409||ST===404?L('Go back to see the list as it is now.','Quay lại để xem danh sách hiện tại.'):'');return null}
+ alertBox(ST===503?L('Put a microSD card in the Sticky first.','Hãy lắp thẻ microSD vào Sticky trước.'):ST===409||ST===404?L('Changed on the Sticky','Đã thay đổi trên Sticky'):ST===413?L('The note is too long','Ghi chú quá dài'):ST===507?L('Sticky storage is full','Bộ nhớ Sticky đã đầy'):ST?L('Couldn\'t save','Không lưu được'):L('Couldn\'t reach the Sticky','Không kết nối được Sticky'),
+  ST===409||ST===404?L('Go back to see the list as it is now.','Quay lại để xem danh sách hiện tại.'):ST===507?L('Couldn’t save. Delete old To-do or Notes, or move them to an SD card.','Không lưu được. Xoá bớt Việc cần làm hoặc Ghi chú, hoặc chuyển sang thẻ SD.'):'');return null}
 
 async function todoView(){const v=$('v-todo'),d=await getJ('/api/todo');if(!d)return;TD=d;
  const add=E('button',{className:'btn k',style:'margin:0 0 22px',textContent:L('+  Add task','+  Thêm việc')});add.onclick=()=>nav('task','new');
@@ -948,7 +951,7 @@ inline void api_save() {
   char *e1 = nullptr, *e2 = nullptr;
   const double la = strtod(lat.c_str(), &e1), lo = strtod(lon.c_str(), &e2);
   const bool picked = lat.length() && lon.length();
-  if (!text_ok(name, 32) || !text_ok(city, 64) || (lat.length() > 0) != (lon.length() > 0) ||
+  if (name.isEmpty() || !text_ok(name, 32) || !text_ok(city, 64) ||  // the name is required (06l1 / 06y1b) (lat.length() > 0) != (lon.length() > 0) ||
       (picked && (*e1 || *e2 || !(la >= -90 && la <= 90) || !(lo >= -180 && lo <= 180) || city.isEmpty())))  // !(in range) also rejects nan
     return api_reply(400, "Invalid input");
   cfg_set("name", name);
@@ -1062,8 +1065,6 @@ inline void api_city() {
 constexpr const char *AI_URL_DEF = "https://openrouter.ai/api/v1";
 constexpr const char *STT_MODEL_DEF = "mistralai/voxtral-small-transcribe-3-0";
 constexpr const char *AI_MODEL_DEF = "deepseek/deepseek-v4.1-flash-1017";  // has zero-retention hosts on OpenRouter
-constexpr const char *NOTE_INSTR_PATH = "/ai/note-instructions.txt";
-constexpr size_t NOTE_INSTR_MAX = 2000;  // characters
 
 // Keys never go back to the browser: only their first few characters, to show which one is saved.
 inline String key_hint(const char *k) {
@@ -1107,34 +1108,23 @@ inline void api_ai_get() {
   d["ai_set"] = cfg_get("ai_model").length() > 0;  // the AI may borrow the key, so its model marks it saved
   d["plain"] = cfg_get("ai_plain") == "1";
   d["instr"] = cfg_get("ai_instr", "1") == "1";
-  d["sd"] = g_sdOk;
-  if (g_sdOk) {
-    File f = SD.open(NOTE_INSTR_PATH);
-    if (f) { d["notes"] = read_upto(f, NOTE_INSTR_MAX * 4); f.close(); }
-  }
+  d["sd"] = tn_up();  // where the note instructions live (with To-do and Notes) is ready
+  if (tn_up()) d["notes"] = file_text(tn_fs(), NOTE_INSTR_PATH);
   send_json(d);
 }
 
-// 06h2 toggles save as they flip; note instructions (only when sent) go to the card, written as .tmp then renamed.
+// 06h2 toggles save as they flip; note instructions (only when sent) go next to To-do and Notes, via .tmp + rename.
 inline void api_ai_opts() {
   if (!web_ok()) return;
   if (g_web.hasArg("notes")) {
     const String notes = g_web.arg("notes");
     if (!notes_ok(notes)) return api_reply(400, "Invalid input");
-    File cur = g_sdOk ? SD.open(NOTE_INSTR_PATH) : File();
-    const bool same = cur ? read_upto(cur, NOTE_INSTR_MAX * 4) == notes : notes.isEmpty();
-    if (cur) cur.close();
-    if (!same) {
-      if (!g_sdOk) return api_reply(503, "No SD card");
-      if (!SD.exists("/ai")) SD.mkdir("/ai");
-      SD.remove(NOTE_INSTR_PATH);
-      if (notes.length()) {
-        const char *tmp = "/ai/note-instructions.tmp";
-        File f = SD.open(tmp, FILE_WRITE);
-        const bool ok = f && f.print(notes) == notes.length();
-        if (f) f.close();
-        if (!ok || !SD.rename(tmp, NOTE_INSTR_PATH)) return api_reply(500, "SD write failed");
-      }
+    if ((tn_up() ? file_text(tn_fs(), NOTE_INSTR_PATH) : String()) != notes) {  // "" when missing: an empty box saves nothing
+      if (!tn_up()) return api_reply(503, "No SD card");
+      fs::FS &fs = tn_fs();
+      if (!fs.exists("/ai")) fs.mkdir("/ai");
+      if (notes.isEmpty()) fs.remove(NOTE_INSTR_PATH);
+      else if (!put_file(fs, NOTE_INSTR_PATH, "/ai/note-instructions.tmp", notes)) return api_reply(500, "Write failed");
     }
   }
   cfg_set("ai_plain", g_web.arg("plain") == "1" ? "1" : "0");

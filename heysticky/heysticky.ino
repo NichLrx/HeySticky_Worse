@@ -29,13 +29,16 @@ void setup() {
   display.setRotation(1);  // portrait, confirmed upright on the real panel
   display.fillScreen(TFT_WHITE);  // clear any ghost of the previous image before the first draw
   display.refresh();
-  todo_load();  // after display.begin(): the card shares the panel's SPI bus
-  diag_log();   // a crash before this restart -> /logs/crash.txt
+  sd_mount();   // after display.begin(): the card shares the panel's SPI bus
+  tn_begin();   // To-do and Notes: the Sticky's flash, or the card they were moved to
+  todo_load();
+  diag_log();   // a crash before this restart -> /logs/crash.txt on the flash
   font_apply(cfg_get("font"));  // user font from the card; built-in if it is missing
   const bool joined = net_begin();
   phone_begin();  // To-do / Notes on the phone page
   // Wi-Fi joins in the background; no saved network -> hotspot + 04j, or 00a Get started on a new Sticky
-  show(joined ? SCR_HOME : gs_first() ? SCR_GSWELCOME : SCR_WEBSETUP);
+  const bool first = gs_first();  // every start, so a set-up Sticky gets "gs_done" even when Wi-Fi joins
+  show(joined ? SCR_HOME : first ? SCR_GSWELCOME : SCR_WEBSETUP);
   ota_mark_good();  // display, touch and SD came up: keep this image (no rollback)
   diag_wdt_begin();  // from here a frozen loop restarts and is logged
 }

@@ -198,8 +198,10 @@ inline void draw_reader_nosd() {
   ui_status_bar(ui_battery_pct());
   ui_topbar(TR("Library", "Thư viện"), "");
   ui_icon(ICON_SD64, 208, 301);
-  ui_text(F_X30, TR("No microSD card", "Không có thẻ SD"), W / 2, 381, 40, AL_CENTER);
-  ui_wrap(F_R25, TR("Insert a FAT32 card, then tap Retry.", "Lắp thẻ FAT32, rồi chạm Thử lại."), 40, 437, 400, 33, 2, AL_CENTER);
+  const bool bad = sd_inserted();  // a card is in but won't mount: not FAT32, or damaged (02k1 / 03j1 / 07b1)
+  ui_text(F_X30, bad ? TR("Can’t read card", "Không đọc được thẻ") : TR("No microSD card", "Không có thẻ SD"), W / 2, 381, 40, AL_CENTER);
+  ui_wrap(F_R25, bad ? TR("Format it as FAT32 on a computer, then tap Retry.", "Hãy định dạng thẻ thành FAT32 trên máy tính, rồi nhấn Thử lại.")
+                     : TR("Insert a FAT32 card, then tap Retry.", "Lắp thẻ FAT32, rồi chạm Thử lại."), 40, 437, 400, 33, 3, AL_CENTER);
   ui_button(40, 712, 400, 72, true, &ICON_RETRY30, TR("Retry", "Thử lại"), 10);
 }
 
