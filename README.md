@@ -32,7 +32,7 @@
 > - **Simpler Home:** the clock, today's to-dos and four tiles (To-do, Notes, Reader, Settings). Weather, indoor
 >   temperature and humidity, the Apps pages, Bambu Lab Monitor and AI Usage are gone.
 > - **Sleep now:** double-press the top button to go to sleep.
-> - **Boot splash** with a battery indicator.
+> - **Sleep screen:** a made-up circuit board, a new one each time it sleeps, with the battery level on the big chip.
 > - **Voice to-dos on Home:** to-dos you add by voice show on the Home screen.
 > - **Finish a to-do by voice:** start with "completed" and the AI ticks off the matching open to-do. Start with
 >   "to-do:" or "note:" to say which one you mean.
@@ -129,8 +129,8 @@ Reader</a> engine, built in.</td>
 </tr>
 <tr>
 <td></td>
-<td><b>Sleep.</b> After 1–10 min idle, or when you double-press the top button, it shows a splash screen with the
-battery level and turns Wi-Fi and the screen updates off. Press the top button to wake it. It turns itself off when the
+<td><b>Sleep.</b> After 1–10 min idle, or when you double-press the top button, it shows a randomly generated circuit board
+with the battery level and turns Wi-Fi and the screen updates off. Press the top button to wake it. It turns itself off when the
 battery is empty.</td>
 </tr>
 <tr>
@@ -282,6 +282,12 @@ The AI and report tests also need ArduinoJson (installed by the build profile):
 
 ```bash
 for t in ai report; do c++ -std=c++17 -I heysticky -I "$(ls -d ~/Library/Arduino15/internal/ArduinoJson_7.4.3_*/ArduinoJson/src)" tools/${t}_test.cpp -o /tmp/${t}_test && /tmp/${t}_test; done
+```
+
+To see sleep-screen boards on a computer (one PGM picture per seed):
+
+```bash
+c++ -std=c++17 -O2 -I heysticky tools/splash_preview.cpp -o /tmp/splash_preview && /tmp/splash_preview /tmp/board 1 2 3
 ```
 
 Fonts and icons are generated: `python3 tools/make_fonts.py` (JetBrains Mono TTFs in `fonts/`) and
