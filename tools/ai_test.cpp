@@ -95,5 +95,19 @@ int main() {
   r = ai_parse(("{\"type\":\"todo\",\"todos\":[{\"text\":\"" + long_text + "\"}]}").c_str());
   assert(r.todos[0].text.length() == AI_TASK_MAX);
 
+  // "completed:" memos: the model names an open task by number; no match changes nothing
+  r = ai_parse("{\"type\":\"complete\",\"task\":2}");
+  assert(r.kind == AI_COMPLETE && r.complete == 2);
+  assert(ai_parse("{\"type\":\"complete\",\"task\":0}").kind == AI_NOMATCH);
+  assert(ai_parse("{\"type\":\"complete\"}").kind == AI_NOMATCH);
+  assert(ai_parse("{\"type\":\"nomatch\"}").kind == AI_NOMATCH);
+  assert(ai_is_completed("Completed: call the dentist") && ai_is_completed("  completed call the dentist") && !ai_is_completed("I completed it"));
+  assert(!ai_is_completed("note: completed"));
+  const std::vector<String> open = {"Call the dentist", "Buy milk"};
+  const String withList = ai_body("m", Route(), false, "2026-12-10 09:00", "", "Completed: buy milk", false, &open);
+  assert(withList.indexOf("Open tasks:") >= 0 && withList.indexOf("2. Buy milk") >= 0);
+  const String noList = ai_body("m", Route(), false, "2026-12-10 09:00", "", "Call the dentist tomorrow", false, &open);
+  assert(noList.indexOf("Open tasks:") < 0 && noList.indexOf("Buy milk") < 0);  // the list only travels with a "completed:" memo
+
   puts("ai_parse OK");
 }

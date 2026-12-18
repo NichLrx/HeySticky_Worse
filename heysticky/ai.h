@@ -11,7 +11,7 @@
 
 constexpr uint32_t AI_TIMEOUT_MS = 30000;  // calibration knob: a 60 s clip takes a few seconds to upload and transcribe
 
-enum AiFail : uint8_t { AF_NONE, AF_SHORT, AF_NONET, AF_NOKEY, AF_STT, AF_EMPTY, AF_AI, AF_REPLY };
+enum AiFail : uint8_t { AF_NONE, AF_SHORT, AF_NONET, AF_NOKEY, AF_STT, AF_EMPTY, AF_AI, AF_REPLY, AF_NOMATCH };
 
 struct AiCfg {
   String sttUrl, sttModel, sttKey, url, model, key, instr;
@@ -72,8 +72,8 @@ inline int ai_transcribe(const AiCfg &c, size_t wavSize, String &text) {
 }
 
 // Transcript -> to-dos / note / unsure, or (bug: 04t Tell the AI) a bug report.
-inline int ai_sort(const AiCfg &c, const String &transcript, const String &now, AiResult &r, bool bug = false) {
-  const String body = ai_body(c.model, c.route, g_vi, now, c.instr, transcript, bug);
+inline int ai_sort(const AiCfg &c, const String &transcript, const String &now, AiResult &r, bool bug = false, const std::vector<String> *open = nullptr) {
+  const String body = ai_body(c.model, c.route, g_vi, now, c.instr, transcript, bug, open);
   String reply;
   const int code = ai_post(c.url + "/chat/completions", c.key, "application/json", (const uint8_t *)body.c_str(), body.length(), reply);
   if (code == 200) {
@@ -174,6 +174,8 @@ struct AiJob {
   int code = 0;
   AiFail fail = AF_NONE;
   bool bug = false;  // 04t Tell the AI: the take is a bug report
+  std::vector<String> open;  // the open tasks as sent for a "completed:" memo (texts), and where each sits in g_tasks
+  std::vector<int> openIdx;
   volatile bool done = true;
 };
 inline AiJob g_job;
@@ -185,7 +187,7 @@ inline void ai_task(void *) {
   else if (j.text.isEmpty()) j.fail = AF_EMPTY;
   else {
     Serial.printf("[ai] heard: %s\n", j.text.c_str());
-    j.code = ai_sort(j.cfg, j.text, j.now, j.r, j.bug);
+    j.code = ai_sort(j.cfg, j.text, j.now, j.r, j.bug, &j.open);
     if (j.code != 200) j.fail = AF_AI;
     else if (j.r.kind == AI_BAD || ((j.r.kind == AI_BUG) != j.bug && j.r.kind != AI_UNCLEAR)) j.fail = AF_REPLY;
     else if (j.r.kind == AI_UNCLEAR) j.fail = AF_EMPTY;  // mumbling, noise: 05d, not 05b
@@ -199,9 +201,11 @@ inline AiFail ai_start(size_t wav, bool bug = false) {
   g_job = AiJob();
   g_job.bug = bug;
   if (!wav || mic_seconds() < 0.5f) return g_job.fail = AF_SHORT;
-  if (WiFi.status() != WL_CONNECTED) return g_job.fail = AF_NONET;
+  if (!wifi_ensure(15000)) return g_job.fail = AF_NONET;  // Wi-Fi is off between uses: joining began when recording did
   g_job.cfg = ai_cfg();
   if (g_job.cfg.sttKey.isEmpty() || g_job.cfg.key.isEmpty()) return g_job.fail = AF_NOKEY;
+  for (int i = 0; i < int(g_tasks.size()) && g_job.open.size() < 60; i++)  // snapshot now: the task code is not thread-safe
+    if (g_tasks[i].task && !g_tasks[i].done) { g_job.open.push_back(utf8_cut(g_tasks[i].text, 120)); g_job.openIdx.push_back(i); }
   g_job.wav = wav;
   g_job.now = now_key();
   g_job.done = false;

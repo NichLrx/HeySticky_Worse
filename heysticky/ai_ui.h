@@ -115,7 +115,7 @@ inline void draw_review() {
 
 // ---------- 05c Done: what was added; Go to To-do / Notes opens that list ----------
 inline std::vector<String> g_doneItems;  // to-do texts, or the note's title
-inline bool g_doneNote = false;
+inline bool g_doneNote = false, g_doneComplete = false;  // g_doneComplete: a task was finished by voice and deleted
 
 inline void draw_done() {
   display.fillScreen(PAPER);
@@ -125,10 +125,10 @@ inline void draw_done() {
   const int top = 40 + (705 - 40 - (160 + 18 + 58 + 18 + cardH)) / 2;  // content centred between the bar and the buttons
   display.fillCircle(240, top + 80, 80, INK);  // Badge 160, black
   ui_icon(ICON_CHECK80, 200, top + 40, PAPER);
-  ui_text(F_X40, TR("Added", "Đã thêm"), W / 2, top + 178, 58, AL_CENTER);  // Figma: ExtraBold 44
+  ui_text(F_X40, g_doneComplete ? TR("Completed", "Đã xong") : TR("Added", "Đã thêm"), W / 2, top + 178, 58, AL_CENTER);  // Figma: ExtraBold 44
   const int cy = top + 254;
   ui_card(40, cy, 400, cardH, 14, 3);
-  ui_text(F_B25, g_doneNote ? TR("NOTES", "GHI CHÚ") : TR("TO-DOS LIST", "DANH SÁCH VIỆC"), W / 2, cy + 19, 33, AL_CENTER);
+  ui_text(F_B25, g_doneNote ? TR("NOTES", "GHI CHÚ") : g_doneComplete ? TR("TO-DO COMPLETED", "VIỆC ĐÃ XONG") : TR("TO-DOS LIST", "DANH SÁCH VIỆC"), W / 2, cy + 19, 33, AL_CENTER);
   for (int i = 0; i < shown; i++) ui_text(F_X32, ui_fit(F_X32, g_doneItems[i], 360), W / 2, cy + 58 + 42 * i, 42, AL_CENTER);
   if (more) ui_text(F_B25, "+" + String(more) + TR(" more", " việc nữa"), W / 2, cy + 58 + 42 * shown, 33, AL_CENTER);
   ui_button(40, 705, 193, 79, true, nullptr, g_doneNote ? TR("Go to Notes", "Mở Ghi chú") : TR("Go to To-do", "Mở Việc"));
@@ -153,6 +153,10 @@ inline void fail_text(String &head, String &body) {
     case AF_SHORT:
       head = TR("I didn’t catch that", "Tôi chưa nghe rõ");
       body = TR("Hold the top button while you speak, then let go.", "Giữ nút trên trong khi nói, rồi thả ra.");
+      return;
+    case AF_NOMATCH:
+      head = TR("No matching task", "Không có việc khớp");
+      body = TR("I couldn’t tell which open task you finished. Nothing was changed. Say more of its words.", "Tôi không biết bạn đã xong việc nào. Chưa có gì thay đổi. Nói rõ hơn.");
       return;
     case AF_EMPTY:
       head = TR("I didn’t catch that", "Tôi chưa nghe rõ");

@@ -22,7 +22,7 @@ inline void ota_mark_good() {
 }
 
 inline void ota_check() {
-  if (WiFi.status() != WL_CONNECTED) { g_ota = OTA_IDLE; return; }
+  if (!wifi_ensure(10000)) { g_ota = OTA_IDLE; return; }  // Wi-Fi is off until needed
   JsonDocument d;
   if (!http_json(String("https://api.github.com/repos/") + OTA_REPO + "/releases/latest", d)) { g_ota = OTA_ERR; return; }
   g_otaTag = d["tag_name"].as<String>();
@@ -89,6 +89,7 @@ inline void ota_install(void (*shown)()) {
 
 // Checks once each time Wi-Fi comes up (at most hourly). True when the result changed.
 inline bool ota_loop() {
+  return false;  // no automatic check: it would wake Wi-Fi each time it connects. Settings › Software Update checks on demand.
   static bool was = false;
   static uint32_t last = 0;
   const bool on = WiFi.status() == WL_CONNECTED, up = on && !was;

@@ -27,13 +27,15 @@ inline std::vector<RowHit> g_rows;  // rows on the panel now: taps are matched t
 inline int g_todoPage = 0, g_todoPages = 1;
 constexpr int ROWS_TOP = 112, ROWS_BOTTOM = 746;  // above the page counter (no Add button since v1.2: add by voice or on the phone)
 
-// Figma TodoRow: the title wraps to 2 lines, then "…"; the due line under it.
+// TodoRow: the whole title is shown, wrapped (up to ROW_MAX_LINES, far more than a task needs); the due line under it.
+constexpr int ROW_MAX_LINES = 12;
 inline const Font &row_font(const Task &t) { return t.done ? F_R25 : F_B25; }
-inline std::vector<String> row_lines(const Task &t) { return ui_lines(row_font(t), t.text, 346, 2); }
-inline int row_h(const Task &t) { return 61 + (t.due.length() && !t.done ? 32 : 0) + (row_lines(t).size() > 1 ? 33 : 0); }
+inline std::vector<String> row_lines(const Task &t) { return ui_lines(row_font(t), t.text, 346, ROW_MAX_LINES); }
+inline int row_h(const Task &t) { return 61 + (t.due.length() && !t.done ? 32 : 0) + 33 * max<int>(int(row_lines(t).size()) - 1, 0); }
 
 inline void todo_row(const Task &t, int y, int h, const String &now) {
-  const int cb = y + (h - 36) / 2;
+  const int nl = row_lines(t).size();
+  const int cb = nl > 2 ? y + 13 : y + (h - 36) / 2;  // long tasks: the box stays beside the first line
   if (t.done) {
     display.fillRoundRect(40, cb, 36, 36, 4, INK);
     ui_icon(ICON_CHECK26, 45, cb + 5, PAPER);

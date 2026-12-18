@@ -1,14 +1,15 @@
 // TASK-11 Power. Auto-sleep (04l): idle -> Home with the moon (01b/01d), then light sleep.
-// Asleep: Wi-Fi and touch off, CPU at 80 MHz; a timer wakes it each minute for the clock and every
-// hour Wi-Fi comes on for weather + NTP; each wake re-reads the RTC (light sleep's clock drifts). Only the top button wakes it fully, to Home.
+// Asleep: Wi-Fi and touch off, CPU at 80 MHz, nothing redraws the screen. Only the top button wakes it (to Home); a timer wakes it
+// briefly every half hour to check the battery. No clock, weather or Wi-Fi while asleep. Awake, Wi-Fi is on demand (net.h).
 #pragma once
 #include <esp_sleep.h>
 #include <driver/gpio.h>
 #include <esp_sntp.h>
 #include <driver/rtc_io.h>
 #include "screens.h"
+#include "splash.h"
 
-constexpr uint32_t SYNC_EVERY_MS = 60UL * 60 * 1000, SYNC_TIMEOUT_MS = 40000;
+constexpr uint32_t WIFI_KEEP_MS = 60 * 1000;  // Wi-Fi stays on this long after the last use
 inline String g_sleepReport;  // last sleep's battery use, repeated in the minute log (read it after plugging USB back in)
 
 constexpr uint32_t WEB_IDLE_MS = 5UL * 60 * 1000;  // Web setup turns off after this long with no phone page request and no touch
@@ -23,6 +24,15 @@ inline bool may_sleep() {
   return millis() - g_lastInput >= g_sleepMin * 60000UL;
 }
 
+// Manual sleep (double-press on the top button). Auto-sleep's "stays live" screens (Bambu Lab, AI Usage) and Auto-sleep Off
+// do not block it, but anything that must not be cut off does: updates, web setup, listening, the AI job, USB pairing.
+inline bool may_sleep_manual() {
+  if (g_webOn || g_ota == OTA_CHECKING || g_ota == OTA_INSTALLING) return false;
+  if (g_screen == SCR_LISTEN || g_screen == SCR_WORKING) return false;
+  if (g_screen == SCR_USPAIR || g_screen == SCR_USCONFIRM) return false;
+  return true;
+}
+
 // Editors sleep on their own screen (no Home, no moon): light sleep keeps the typing, the top button comes back to it.
 // A book page (07d) sleeps on the page too, with the moon in its status bar.
 inline bool editor_screen() {
@@ -35,48 +45,22 @@ inline void touch_power(bool on) {
   xQueueReset(g_touchQ);
 }
 
-inline void wifi_off() {
-  WiFi.disconnect(true);
-  WiFi.mode(WIFI_OFF);
-  g_ns = NS_IDLE;
-  g_wasOn = false;
-}
-
 inline bool top_pressed() { return digitalRead(PIN_BTN_TOP) != g_btn[0].idle; }
 
-// Wi-Fi on long enough for weather and one NTP reply (the sleep clock drifts), then off again.
-inline void sleep_sync() {
-  if (!g_wifiOn || !g_wifi.count) return;
-  const uint32_t t0 = millis(), wxAt = g_wx.at;
-  WiFi.mode(WIFI_STA);
-  g_retryAt = 0;
-  g_wx_next = 0;
-  bool asked = false, synced = false;
-  // Done with the weather: its Date header has set the time when NTP is blocked; NTP gets 3 s more if it is slow.
-  uint32_t wxDone = 0;
-  while (millis() - t0 < SYNC_TIMEOUT_MS && !(wxDone && (synced || millis() - wxDone > 3000)) && !top_pressed()) {
-    if (!wxDone && g_wx.at != wxAt) wxDone = millis();
-    esp_task_wdt_reset();
-    net_loop();
-    if (!asked && WiFi.status() == WL_CONNECTED && g_utc_off != LONG_MIN) {
-      sntp_get_sync_status();  // clear an old "completed"
-      configTime(g_utc_off, 0, "pool.ntp.org", "time.google.com");  // restarts SNTP: asks now
-      asked = true;
-    }
-    if (asked && !synced) synced = sntp_get_sync_status() == SNTP_SYNC_STATUS_COMPLETED;
-    delay(50);
-  }
-  Serial.printf("[sleep] sync %s, weather %s, ntp %s, %lu ms\n", WiFi.status() == WL_CONNECTED ? "online" : "offline",
-                g_wx.at != wxAt ? "ok" : "--", synced ? "ok" : "--", millis() - t0);
-  net_store_time();
-  wifi_off();
+// Wi-Fi on demand: on while web setup, an update, listening or the AI job need it, and for WIFI_KEEP_MS after; off otherwise
+// (the radio is the biggest drain when awake). Called every loop pass.
+inline bool wifi_busy() {
+  return g_webOn || g_ota == OTA_CHECKING || g_ota == OTA_INSTALLING || g_screen == SCR_UPDATE || g_screen == SCR_LISTEN || g_screen == SCR_WORKING;
 }
+inline void wifi_manage() {
+  if (wifi_busy()) g_wifiUseAt = millis();
+  g_wifiWanted = !g_asleep && millis() - g_wifiUseAt < WIFI_KEEP_MS;
+  if (g_wifiWanted) wifi_radio_on();
+  else if (!g_webOn && WiFi.getMode() != WIFI_OFF) { Serial.println("[net] Wi-Fi off (idle)"); wifi_off(); }
+}
+inline bool g_tzCheck = true;  // once per start and per wake: is the time zone (DST) stale? Then Wi-Fi comes on for a moment
 
-inline uint64_t us_to_next_minute() {
-  timeval tv;
-  gettimeofday(&tv, nullptr);
-  return (60 - tv.tv_sec % 60) * 1000000ULL - tv.tv_usec + 100000;  // just after the minute turns
-}
+constexpr uint64_t SLEEP_CHECK_US = 30ULL * 60 * 1000000;  // asleep: a short wake this often, to check the battery (nothing is redrawn)
 
 // ---------- shutdown (01e Turned off / 01f Battery empty), like Seeed's: hold UP + DOWN, or battery empty ----------
 constexpr uint32_t OFF_HOLD_MS = 3000;
@@ -151,7 +135,11 @@ inline void power_sleep() {
   Serial.printf("[sleep] in after %d min idle\n", g_sleepMin);
   const bool stay = editor_screen();
   g_asleep = true;
-  if (!stay) show(SCR_HOME);  // 01b / 01d
+  if (!stay) {  // the board drawing, one full refresh; nothing redraws it until the top button wakes the Sticky
+    const int pct = ui_battery_pct();
+    draw_splash(pct, g_plugged);
+    ui_full();
+  }
   else if (g_screen == SCR_BOOK) { g_menu = false; show(SCR_BOOK); }  // the page stays, with the moon
   touch_power(false);
   wifi_off();
@@ -160,25 +148,23 @@ inline void power_sleep() {
   for (const int p : {PIN_POWER_HOLD, PIN_CHG_EN, PIN_TP_EN, PIN_BTN_TOP}) gpio_sleep_sel_dis(gpio_num_t(p));
   gpio_wakeup_enable(gpio_num_t(PIN_BTN_TOP), g_btn[0].idle ? GPIO_INTR_LOW_LEVEL : GPIO_INTR_HIGH_LEVEL);
   esp_sleep_enable_gpio_wakeup();
-  uint32_t syncAt = g_wx.at && millis() - g_wx.at < SYNC_EVERY_MS ? g_wx.at + SYNC_EVERY_MS : millis();
+  // Only the top button wakes it fully. The timer wakes the CPU for a moment: battery check, then back to sleep.
   while (!top_pressed()) {
-    if (!stay && int32_t(millis() - syncAt) >= 0) { sleep_sync(); syncAt = millis() + SYNC_EVERY_MS; }
-    if (!stay) home_tick();  // clock each minute; weather, battery and indoor when they changed; an editor only checks the battery
-    if (top_pressed()) break;
     if (battery_empty()) power_off(true);
-    Serial.printf("[sleep] tick %s\n", g_shown.clock.c_str());
+    Serial.println("[sleep] check");
     Serial.flush();
-    esp_sleep_enable_timer_wakeup(us_to_next_minute());
+    esp_sleep_enable_timer_wakeup(SLEEP_CHECK_US);
     esp_task_wdt_reset();
     esp_light_sleep_start();
     esp_task_wdt_reset();  // loop watchdog (diag.h): asleep for hours inside one loop pass
-    hw_rtc_to_clock();
   }
   gpio_wakeup_disable(gpio_num_t(PIN_BTN_TOP));
   esp_sleep_disable_wakeup_source(ESP_SLEEP_WAKEUP_ALL);
   setCpuFrequencyMhz(240);
   for (const uint32_t t = millis(); top_pressed() && millis() - t < 3000;) delay(10);  // this press only wakes
   g_btn[0].down = false;
+  g_topTap = g_topSecond = false;  // the wake press is not the first tap of a double-press
+  hw_rtc_to_clock();  // light sleep's own clock drifts: take the RTC's time again
   Battery b1;
   hw_battery_read(b1);
   const float h = (millis() - t0) / 3600000.0f;
@@ -186,8 +172,7 @@ inline void power_sleep() {
                                    : String("[sleep] last: ") + String(h, 2) + " h, " + (b0.mAh - b1.mAh) + " mAh, " +
                                          String(h > 0 ? (b0.mAh - b1.mAh) / h : 0, 1) + " mA avg";
   Serial.println(g_sleepReport);
-  WiFi.mode(WIFI_STA);
-  g_retryAt = 0;  // background join right away
+  g_tzCheck = true;  // Wi-Fi stays off until something needs it
   touch_power(true);
   g_asleep = false;
   g_lastInput = millis();
@@ -201,11 +186,17 @@ inline void power_loop() {
   if (!held) both = 0;
   else if (!both) both = millis() | 1;
   else if (millis() - both >= OFF_HOLD_MS) power_off(false);
+  wifi_manage();
+  if (g_tzCheck && !g_asleep && millis() > 5000) { g_tzCheck = false; if (tz_due() && g_wifiOn && g_wifi.count) wifi_want(); }
   if (millis() - batAt >= 60000 && g_ota != OTA_INSTALLING) { batAt = millis(); if (battery_empty()) power_off(true); }
   if (g_webOn && millis() - g_webSeen >= WEB_IDLE_MS && millis() - g_lastInput >= WEB_IDLE_MS) {  // phone gone: web setup off (either mode)
     Serial.println("[net] no phone for 5 min");
     net_web(false);
     if (g_screen == SCR_WEBSETUP) g_redraw = true;
   }
-  if (may_sleep()) power_sleep();
+  if (g_sleepNow) {
+    g_sleepNow = false;
+    if (may_sleep_manual()) power_sleep();
+    else hw_beep(BEEP_MS, 1200);  // not now (update, listening, ...): low beep
+  } else if (may_sleep()) power_sleep();
 }

@@ -76,7 +76,8 @@ inline void api_todo_set() {  // i (-1 = new), was, text, due ("" / YYYY-MM-DD /
   t.text = text;
   t.due = due;
   t.done = g_web.arg("done") == "1";
-  if (i < 0) { t.created = now_key(); g_tasks.push_back(t); }
+  if (t.done) { if (i >= 0) g_tasks.erase(g_tasks.begin() + i); }  // ticked = gone
+  else if (i < 0) { t.created = now_key(); g_tasks.push_back(t); }
   else g_tasks[i] = t;
   if (!todo_save()) return g_web.send(503, "text/plain", "no card");
   g_phoneTodo = true;

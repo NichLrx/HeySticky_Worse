@@ -45,6 +45,8 @@ inline bool sd_fail(const char *what) {
   return g_sdOk = false;
 }
 
+inline bool todo_save();
+
 inline bool todo_load() {
   if (!g_sdOk && !sd_mount()) return false;
   File root = SD.open("/");
@@ -60,7 +62,10 @@ inline bool todo_load() {
     g_tasks.push_back(todo_parse(l));
   }
   f.close();
+  const size_t before = g_tasks.size();  // ticked tasks are gone for good: drop any the file still holds
+  g_tasks.erase(std::remove_if(g_tasks.begin(), g_tasks.end(), [](const Task &t) { return t.task && t.done; }), g_tasks.end());
   Serial.printf("[todo] loaded %u lines\n", unsigned(g_tasks.size()));
+  if (g_tasks.size() != before) todo_save();
   return true;
 }
 

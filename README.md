@@ -180,6 +180,7 @@ Add <code>.cpfont</code> fonts from <a href="https://crosspointreader.com/fonts"
 | Tick a to-do | Tap it |
 | Open a to-do | Long-tap it |
 | Talk to AI | Hold the top button while you speak (up to 60 s), then let go |
+| Sleep now | Double-press the top button (not during an update, web setup, listening or the AI job) |
 | Wake from sleep | Press the top button |
 | Turn off | Hold UP + DOWN together for 3 s |
 | Turn on | Hold the top button for 2 s (a short tap does nothing) |

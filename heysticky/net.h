@@ -3,6 +3,7 @@
 // Known limit (PLAN.md §9): the setup page is plain HTTP, on the Sticky's own WPA2 hotspot or, after a warning on
 // 04j, on the home network (anyone on that Wi-Fi can open it).
 #pragma once
+#include <esp_task_wdt.h>
 #include <WiFi.h>
 #include <WebServer.h>
 #include <DNSServer.h>
@@ -35,6 +36,10 @@ inline NetState g_ns = NS_IDLE;
 inline uint32_t g_nsAt = 0, g_retryAt = 0;
 inline bool g_scanOnly = false, g_wasOn = false;
 inline bool g_wifiOn = true;  // 06b Wi-Fi switch (flash "wifi_on" = "0" when off): off = never join a network
+// Wi-Fi on demand: the radio joins only while something needs it (web setup, an update, a voice note) and for a minute
+// after (power.h wifi_manage()); at start it is wanted for that first minute, then off.
+inline uint32_t g_wifiUseAt = 0;  // millis() of the last use of the network
+inline bool g_wifiWanted = true;  // false: net_sta_step() joins nothing and power.h switches the radio off
 inline WifiNet g_try;            // network being joined
 inline bool g_tryTest = false;   // asked from the phone page: report the result there
 inline String g_jrSsid;
@@ -44,6 +49,12 @@ inline uint32_t g_wx_next = 0;   // millis() of the next weather fetch
 inline volatile bool g_ntpOk = false;  // an NTP reply came since boot (then HTTP Date headers are not needed)
 inline volatile time_t g_netTime = 0;  // UTC just taken from the network, waiting for net_loop() to store it in the RTC
 inline long g_utc_off = LONG_MIN;  // seconds, from Open-Meteo; the last one is kept in flash (utc_off)
+// Open-Meteo's reply also carries the UTC offset (DST), the only reason left to call it: asked when the offset is unknown or two days old.
+inline bool tz_due() {
+  const time_t now = time(nullptr);
+  const long at = cfg_get("tz_at", "0").toInt();
+  return g_utc_off == LONG_MIN || now < 1700000000 || at <= 0 || at > now || now - at > 2L * 86400;
+}
 inline time_t g_bootClock = 0;  // RTC time at boot minus uptime: net_loop() logs how far off it was at the first network time
 
 inline bool http_json(const String &url, JsonDocument &doc, const JsonDocument *filter = nullptr);
@@ -113,7 +124,7 @@ inline void net_sta_step() {
     case NS_IDLE:
       if (on) { g_wasOn = true; return; }
       if (g_wasOn) { g_wasOn = false; g_retryAt = millis(); Serial.println("[net] Wi-Fi lost"); }
-      if (!g_wifiOn || (g_webOn && !g_webHome) || !g_wifi.count || millis() < g_retryAt) return;  // hotspot on: joins come from the page only
+      if (!g_wifiOn || !g_wifiWanted || (g_webOn && !g_webHome) || !g_wifi.count || millis() < g_retryAt) return;  // hotspot on: joins come from the page only
       WiFi.scanNetworks(true);
       g_scanOnly = false;
       g_ns = NS_SCAN;
@@ -134,7 +145,7 @@ inline void net_sta_step() {
         g_wasOn = true;
         if (g_tryTest || g_wifi.n[0].ssid != g_try.ssid) { wl_add(g_wifi, g_try.ssid, g_try.pass); wifi_save(); }  // most recent first
         if (g_tryTest) g_jr = JR_OK;
-        g_wx_next = 0;  // weather now
+        g_wx_next = tz_due() ? 0 : UINT32_MAX;  // the time zone only when it is stale; no weather is shown
         Serial.printf("[net] wifi %s  ip=%s\n", g_try.ssid.c_str(), WiFi.localIP().toString().c_str());
         return;
       }
@@ -1268,6 +1279,7 @@ inline bool net_weather(Weather &w) {
     cfg_set("utc_off", String(off));
     configTime(off, 0, "pool.ntp.org", "time.google.com");
   }
+  cfg_set("tz_at", String(long(time(nullptr))));
   Serial.printf("[wx] %.1f (%.0f/%.0f) code=%d %s  utc%+ld\n", g_wx.temp, g_wx.hi, g_wx.lo, g_wx.code, wx_info(w.code).label, off);
   return true;
 }
@@ -1315,6 +1327,7 @@ inline void net_loop() {
   // Once per turn-on: the RTC stops while the Sticky is off, so ask NTP as soon as Wi-Fi is up (SNTP started
   // before Wi-Fi at boot, its first request failed and it is waiting on its own backoff).
   static bool asked = false, logged = false;
+  if (WiFi.status() != WL_CONNECTED) asked = false;  // Wi-Fi comes and goes: every new connection asks NTP once
   if (!asked && WiFi.status() == WL_CONNECTED) {
     asked = true;
     configTime(g_utc_off == LONG_MIN ? 0 : g_utc_off, 0, "pool.ntp.org", "time.google.com");  // restarts SNTP: asks now
@@ -1330,7 +1343,7 @@ inline void net_loop() {
   if (g_wxJob == WXJ_OK || g_wxJob == WXJ_FAIL) {
     const bool ok = g_wxJob == WXJ_OK;
     if (ok && g_wifiOn) g_wx = g_wxNew;  // Wi-Fi switched off meanwhile: stays Offline
-    if (g_wx_next) g_wx_next = millis() + (ok ? WX_EVERY_MS : WX_RETRY_MS);  // 0: asked again meanwhile (new city, units)
+    if (g_wx_next) g_wx_next = ok ? UINT32_MAX : millis() + WX_RETRY_MS;  // 0: asked again meanwhile (new city); done: not again until it is stale
     g_wxJob = WXJ_IDLE;
   }
   if (g_wxJob == WXJ_IDLE && WiFi.status() == WL_CONNECTED && millis() >= g_wx_next) {
@@ -1339,4 +1352,31 @@ inline void net_loop() {
     if (xTaskCreatePinnedToCore(wx_task, "wx", 12288, nullptr, 1, nullptr, 0) != pdPASS) { g_wxJob = WXJ_IDLE; g_wx_next = millis() + WX_RETRY_MS; }
   }
   if (g_wx.ok && millis() - g_wx.at > WX_EVERY_MS + 2 * WX_RETRY_MS) g_wx.ok = false;  // stale -> Offline
+}
+
+// ---------- Wi-Fi on demand ----------
+inline void wifi_off() {
+  WiFi.disconnect(true);
+  WiFi.mode(WIFI_OFF);
+  g_ns = NS_IDLE;
+  g_wasOn = false;
+}
+inline void wifi_radio_on() {
+  if (g_wifiOn && g_wifi.count && WiFi.getMode() == WIFI_OFF) { WiFi.mode(WIFI_STA); g_retryAt = 0; g_ns = NS_IDLE; }
+}
+inline void wifi_want() {  // something is about to use the network: join now, keep it on for a minute after
+  g_wifiUseAt = millis();
+  g_wifiWanted = true;
+  wifi_radio_on();
+}
+// For the few things that need it this very moment (a voice note, an update check): waits up to ms for the connection.
+inline bool wifi_ensure(uint32_t ms) {
+  wifi_want();
+  for (const uint32_t t0 = millis(); WiFi.status() != WL_CONNECTED && millis() - t0 < ms;) {
+    if (!g_wifiOn || !g_wifi.count) return false;
+    esp_task_wdt_reset();
+    net_loop();
+    delay(25);
+  }
+  return WiFi.status() == WL_CONNECTED;
 }

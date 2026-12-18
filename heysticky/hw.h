@@ -41,12 +41,16 @@ template <size_t N> inline void hw_tune(const Tone (&t)[N]) {
 }
 
 // ---------- buttons ----------
-enum HwButton : uint8_t { BTN_NONE, BTN_TOP, BTN_UP, BTN_DOWN, BTN_TOP_LONG };
+enum HwButton : uint8_t { BTN_NONE, BTN_TOP, BTN_UP, BTN_DOWN, BTN_TOP_LONG, BTN_TOP_DOUBLE };
 constexpr uint32_t LONG_PRESS_MS = 600;  // calibration knob: hold-to-talk threshold
+constexpr uint32_t DOUBLE_PRESS_MS = 350;  // calibration knob: longest gap between the two taps of a double-press (a single tap waits this long)
 
 struct BtnState { int pin; int idle; bool down; uint32_t since; bool longSent; };
 inline BtnState g_btn[3] = {{PIN_BTN_TOP}, {PIN_BTN_UP}, {PIN_BTN_DOWN}};
 inline bool g_chord = false;  // UP + DOWN pressed together (the shutdown hold): neither release pages
+inline bool g_topTap = false;  // a short top tap is waiting to see whether a second tap follows
+inline uint32_t g_topTapAt = 0;  // when that first tap was released
+inline bool g_topSecond = false;  // the top press now held is the second tap of a double-press
 
 inline void hw_buttons_begin() {
   for (auto &b : g_btn) {
@@ -56,21 +60,35 @@ inline void hw_buttons_begin() {
 }
 
 // Returns one event per call: short presses fire on release, TOP_LONG fires while held.
+// The top button waits DOUBLE_PRESS_MS after a short tap: a second tap in that time is TOP_DOUBLE, otherwise the tap is TOP.
 inline HwButton hw_buttons_poll() {
   const uint32_t now = millis();
   for (int i = 0; i < 3; i++) {
     BtnState &b = g_btn[i];
     bool pressed = digitalRead(b.pin) != b.idle;
-    if (pressed && !b.down) { b.down = true; b.since = now; b.longSent = false; }
+    if (pressed && !b.down) {
+      b.down = true; b.since = now; b.longSent = false;
+      if (i == 0) {
+        g_topSecond = g_topTap && now - g_topTapAt < DOUBLE_PRESS_MS;
+        if (g_topTap && !g_topSecond) { g_topTap = false; return BTN_TOP; }  // the wait ended while the loop was busy: send the first tap now
+      }
+    }
     else if (pressed && b.down && i == 0 && !b.longSent && now - b.since >= LONG_PRESS_MS) {
-      b.longSent = true; return BTN_TOP_LONG;
+      b.longSent = true; g_topTap = false; g_topSecond = false;  // tap-then-hold is just a hold: the tap is dropped
+      return BTN_TOP_LONG;
     } else if (!pressed && b.down) {
       b.down = false;
-      if (now - b.since < 30 || b.longSent) continue;  // debounce / already reported as long
+      if (now - b.since < 30 || b.longSent) { if (i == 0) g_topSecond = false; continue; }  // debounce / already reported as long
       if (i && (g_chord || g_btn[3 - i].down)) { g_chord = g_btn[3 - i].down; continue; }  // UP + DOWN: no paging
+      if (i == 0) {
+        if (g_topSecond) { g_topSecond = false; g_topTap = false; return BTN_TOP_DOUBLE; }
+        g_topTap = true; g_topTapAt = now;  // first tap: wait for a possible second one
+        continue;
+      }
       return HwButton(BTN_TOP + i);
     }
   }
+  if (g_topTap && !g_btn[0].down && now - g_topTapAt >= DOUBLE_PRESS_MS) { g_topTap = false; return BTN_TOP; }
   return BTN_NONE;
 }
 
@@ -287,7 +305,7 @@ inline void hw_begin() {
   hw_buttons_begin();
   Wire1.begin(PIN_SENS_SDA, PIN_SENS_SCL, 100000);
   Serial.println(hw_rtc_to_clock() ? "[rtc] clock set from the RTC" : "[rtc] no valid time in the RTC");
-  Serial.println(hw_imu_begin() ? "[imu] ready" : "[imu] LSM6DS3TR-C not found");
+  // The IMU stays powered down: only the Bambu Lab and AI Usage screens used it.
   if (!hw_touch_begin()) Serial.println("[touch] GT911 not found on 0x5D/0x14");
   // Wire (touch) is used only by this task from here on; Wire1 (sensors) stays on the main loop.
   g_touchQ = xQueueCreate(32, sizeof(TouchEv));

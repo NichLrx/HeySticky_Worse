@@ -21,6 +21,12 @@ constexpr const char *AI_PROMPT =
     "{\"type\":\"note\",\"title\":\"…\",\"body\":\"…\"}  - anything to keep that is not a task: ideas, thoughts, "
     "information (\"I have an idea…\" is a note even when it mentions doing something); follow the note instructions\n"
     "{\"type\":\"unsure\"}  - clear words, but you cannot tell whether they are a to-do or a note\n"
+    "{\"type\":\"complete\",\"task\":N}  - ONLY when the transcript starts with the label \"completed\" (a colon may be missing): "
+    "the person finished a task; N is the number of that task in Open tasks\n"
+    "{\"type\":\"nomatch\"}  - a \"completed\" label, but no open task clearly matches, or two or more match equally\n"
+    "LABELS: when the transcript starts with the word \"to-do\" (or \"todo\"), say it as a label, usually with a colon: "
+    "the type is todo, whatever follows. The same with \"note\": the type is note. The label itself is never part of an item, "
+    "title or body. Without a label, decide as described above and never reply complete or nomatch.\n"
     "{\"type\":\"unclear\"}  - no clear meaning: mumbling, noise, filler words, a description of a sound\n"
     "Write every item, title and body in the Output language, translating anything said in another language.\n"
     "The transcript comes from speech-to-text, which turns mumbling or noise into fluent text in a random language "
@@ -108,7 +114,18 @@ inline void route_chat(JsonDocument &d, const Route &r) {
 // now = "YYYY-MM-DD HH:MM" local.
 // vi: the device's system language; every item comes back in it, so the fonts can always draw it.
 // bug: 04t Tell the AI, BUG_PROMPT and the transcript only.
-inline String ai_body(const String &model, const Route &r, bool vi, const String &now, const String &instructions, const String &transcript, bool bug = false) {
+// A "completed:" memo is the only one that gets the open tasks (numbered) sent with it.
+inline bool ai_is_completed(const String &t) {
+  unsigned i = 0;
+  while (i < t.length() && !isalnum((unsigned char)t[i]) && (unsigned char)t[i] < 0x80) i++;
+  static const char kw[] = "completed";
+  for (unsigned k = 0; k < 9; k++)
+    if (i + k >= t.length() || tolower((unsigned char)t[i + k]) != kw[k]) return false;
+  return true;
+}
+
+inline String ai_body(const String &model, const Route &r, bool vi, const String &now, const String &instructions, const String &transcript, bool bug = false,
+                      const std::vector<String> *open = nullptr) {
   JsonDocument d;
   d["model"] = model.c_str();
   d["temperature"] = 0;
@@ -124,6 +141,11 @@ inline String ai_body(const String &model, const Route &r, bool vi, const String
     if (now.length() >= 10) u += std::string(" (") + DAY_NAMES[weekday(ymd_num(now))] + ")";
     u += std::string("\nOutput language: ") + (vi ? "Vietnamese" : "English");
     u += std::string("\nNote instructions: ") + (instructions.length() ? instructions.c_str() : "(none)") + "\n";
+    if (open && ai_is_completed(transcript)) {
+      u += "Open tasks:\n";
+      if (open->empty()) u += "(none)\n";
+      for (size_t i = 0; i < open->size(); i++) u += std::to_string(i + 1) + ". " + (*open)[i].c_str() + "\n";
+    }
   }
   u += std::string("Transcript: ") + transcript.c_str();
   JsonObject us = m.add<JsonObject>();
@@ -140,11 +162,12 @@ inline String ai_content(const char *reply) {  // chat reply -> choices[0].messa
   return String(d["choices"][0]["message"]["content"] | "");
 }
 
-enum AiKind : uint8_t { AI_BAD, AI_TODO, AI_NOTE, AI_UNSURE, AI_UNCLEAR, AI_BUG };  // AI_BUG: title + body in note
+enum AiKind : uint8_t { AI_BAD, AI_TODO, AI_NOTE, AI_UNSURE, AI_UNCLEAR, AI_BUG, AI_COMPLETE, AI_NOMATCH };  // AI_BUG: title + body in note
 struct AiResult {
   AiKind kind = AI_BAD;
   std::vector<Task> todos;
   Note note;
+  int complete = 0;  // AI_COMPLETE: the 1-based number in the Open tasks list that was sent
 };
 
 inline String utf8_cut(const String &s, unsigned maxBytes) {  // at most maxBytes, never splitting a character
@@ -188,6 +211,11 @@ inline AiResult ai_parse(const String &content) {
     r.note.title = one_line(d["title"] | "", BUG_TITLE_MAX);
     r.note.body = one_line(d["body"] | "", BUG_BODY_MAX);
     if (r.note.title.length() && r.note.body.length()) r.kind = AI_BUG;
+  } else if (type == "complete") {
+    r.complete = d["task"] | 0;
+    r.kind = r.complete >= 1 ? AI_COMPLETE : AI_NOMATCH;
+  } else if (type == "nomatch") {
+    r.kind = AI_NOMATCH;
   } else if (type == "unsure") {
     r.kind = AI_UNSURE;
   } else if (type == "unclear") {
