@@ -294,20 +294,6 @@ Fonts and icons are generated: `python3 tools/make_fonts.py` (JetBrains Mono TTF
 3. Create GitHub Release `vX.Y.Z` with the files from `release/vX.Y.Z/` (not `heysticky.elf`). The Sticky downloads
    the asset named `heysticky-app.bin`.
 
-## Roadmap
-
-The full list with details is in [ROADMAP.md](ROADMAP.md).
-
-- [Poster](ROADMAP.md#poster)
-- [Reader](ROADMAP.md#reader)
-- [AI update](ROADMAP.md#ai-update)
-- [Home widgets](ROADMAP.md#home-widgets)
-- [Home Assistant](ROADMAP.md#home-assistant)
-- [Notion and calendar sync](ROADMAP.md#notion-and-calendar-sync)
-- [Remote access](ROADMAP.md#remote-access)
-- [iPhone app over Bluetooth](ROADMAP.md#iphone-app-over-bluetooth)
-- [Considering features](ROADMAP.md#considering-features)
-
 ## Credits
 
 - [Seeed_GFX2](https://github.com/Seeed-Studio/Seeed_GFX2) display library (MIT), Seeed Studio.
