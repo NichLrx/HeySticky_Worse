@@ -5,7 +5,7 @@
 #include <cctype>
 #include "settings.h"
 
-constexpr const char *REPORT_REPO = "TaDuy2005/heysticky";
+constexpr const char *REPORT_REPO = "NichLrx/heysticky";
 constexpr const char *REPORT_MAIL = "heystickyreport@gmail.com";
 
 // The report being sent: its ID, and the AI's title ("" when written on the phone).

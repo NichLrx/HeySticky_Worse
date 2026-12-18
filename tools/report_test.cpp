@@ -51,9 +51,9 @@ int main() {
   assert(q_enc("a b+c", true) == "a%20b%2Bc");
   Report r{"HS-7K2P", "Clock stops in sleep"};
   const String V = FW_VERSION;
-  assert(report_gh_url(r, "It sleeps.", true) == "https://github.com/TaDuy2005/heysticky/issues/new?title=Clock+stops+in+sleep&body=It+sleeps.%0A%0AReport+HS-7K2P%2C+HeySticky+" + V);
+  assert(report_gh_url(r, "It sleeps.", true) == "https://github.com/NichLrx/heysticky/issues/new?title=Clock+stops+in+sleep&body=It+sleeps.%0A%0AReport+HS-7K2P%2C+HeySticky+" + V);
   // blank: no title (GitHub asks), the guide in the Sticky's language, then the ID line
-  assert(report_gh_url({"HS-7K2P", ""}, "", false) == "https://github.com/TaDuy2005/heysticky/issues/new?title=&body=" + q_enc(report_guide(false)) + "%0A%0AReport+HS-7K2P%2C+HeySticky+" + V);
+  assert(report_gh_url({"HS-7K2P", ""}, "", false) == "https://github.com/NichLrx/heysticky/issues/new?title=&body=" + q_enc(report_guide(false)) + "%0A%0AReport+HS-7K2P%2C+HeySticky+" + V);
   assert(report_guide(false).startsWith("What happened:") && report_guide(true).startsWith("Lỗi gì"));
   const String subj = "mailto:heystickyreport@gmail.com?subject=Confirmation%20Bug%20Report%20%23HS-7K2P%2C%20HeySticky%20" + V;
   assert(report_mail_url(r, "It sleeps.", false) == subj + "&body=Clock%20stops%20in%20sleep%0A%0AIt%20sleeps.");  // 04r: ready to send
