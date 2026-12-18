@@ -1,5 +1,6 @@
 // Word wrap without drawing, so tools/todo_test.cpp checks it on the Mac (ui.h passes the font's width).
 #pragma once
+#include <stdint.h>
 #include <vector>
 
 inline bool utf8_cont(char c) { return (uint8_t(c) & 0xC0) == 0x80; }

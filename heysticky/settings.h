@@ -1,6 +1,7 @@
 // Settings text helpers with no hardware: version, SN, UTC offset, sizes.
 // Host check: tools/settings_test.cpp
 #pragma once
+#include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <limits.h>

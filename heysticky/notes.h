@@ -2,6 +2,7 @@
 // tools/notes_test.cpp checks it on the Mac (with a String shim).
 // File: "# Title\n" then the body, kept exactly as written.
 #pragma once
+#include <stdint.h>
 #include <stdio.h>
 #include <vector>
 
