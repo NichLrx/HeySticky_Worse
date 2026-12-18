@@ -5,14 +5,13 @@
 
 <p align="center">
   <strong>Glance, don't scroll.</strong><br>
-  To-dos, notes, books and live dashboards on an e-paper screen, added by voice or from your phone.
+  To-dos, notes and books on an e-paper screen, added by voice or from your phone.
 </p>
 
 <p align="center">
   <a href="#getting-started">Getting started</a> &middot;
   <a href="#features">Features</a> &middot;
   <a href="#ai-setup">AI setup</a> &middot;
-  <a href="#ai-usage-setup">AI Usage setup</a> &middot;
   <a href="https://github.com/NichLrx/HeySticky_Worse/releases">Releases</a>
 </p>
 
@@ -28,21 +27,23 @@
 > this fork [here](https://github.com/NichLrx/HeySticky_Worse/issues), not upstream.
 >
 > **What's different:**
-> - **Battery saver:** Wi-Fi stays off until something needs it, there's no automatic update check
->   (Settings › Software Update still checks when you ask), and Bambu Lab and AI Usage polling are off.
+> - **Battery saver:** Wi-Fi stays off until something needs it, and there's no automatic update check
+>   (Settings › Software Update still checks when you ask). While asleep it shows a splash screen and redraws nothing.
+> - **Simpler Home:** the clock, today's to-dos and four tiles (To-do, Notes, Reader, Settings). Weather, indoor
+>   temperature and humidity, the Apps pages, Bambu Lab Monitor and AI Usage are gone.
 > - **Sleep now:** double-press the top button to go to sleep.
 > - **Boot splash** with a battery indicator.
 > - **Voice to-dos on Home:** to-dos you add by voice show on the Home screen.
+> - **Finish a to-do by voice:** start with "completed" and the AI ticks off the matching open to-do. Start with
+>   "to-do:" or "note:" to say which one you mean.
 > - **Full to-do text:** long to-dos are no longer cut off.
-> - **Software Update and bug reports** point at this fork, so updating never swaps in the original firmware.
+> - **Report a bug** goes to GitHub only (no email), and it and Software Update point at this fork, so updating never
+>   swaps in the original firmware.
 >
 > Everything below is the original README, with the install links changed to point here.
 
-![HeySticky on a reTerminal Sticky, cycling through Home, To-do, voice input, Notes, Reader, AI Usage and Bambu Lab, each with a handwritten note pointing at what it does](assets/hero.gif)
-
 HeySticky is personal assistant firmware for the **Seeed reTerminal Sticky** (ESP32-S3, 3.97" e-paper, portrait).
-The screen is a dashboard you read at a glance: the clock and weather, today's to-dos, your notes, a book, your
-Claude and Codex limits, or a 3D print in progress. You add things by holding a button and talking, or from a page on
+The screen is a dashboard you read at a glance: the clock, today's to-dos, your notes or a book. You add things by holding a button and talking, or from a page on
 your phone. Every screen, the phone page and voice input work in **English and Tiếng Việt**, including sentences that
 mix both.
 
@@ -94,7 +95,7 @@ on the Sticky when you're done. For voice input, continue with [AI setup](#ai-se
 
 ## Features
 
-Screens below are from the Figma design; the photo above is the real device.
+Screens below are from the Figma design.
 
 <table>
 <tr>
@@ -127,30 +128,20 @@ Reader</a> engine, built in.</td>
 <td><b>Done.</b> Shows what it saved, with Try again if it got it wrong.</td>
 </tr>
 <tr>
-<td><img src="assets/screens/bambu.png" alt="Bambu Lab Monitor printing" width="200"></td>
-<td><b>Bambu Lab Monitor.</b> A print at a glance: progress, layer, time left, temperatures, AMS trays and the plate
-picture, live from Bambu's cloud. Sign in on the phone page; the Sticky keeps a token, not the password.</td>
-</tr>
-<tr>
-<td><img src="assets/screens/ai-usage.png" alt="AI Usage: Claude limits as rings" width="200"></td>
-<td><b>AI Usage.</b> Your Claude and Codex plan limits as rings: how much of each window is used and when it resets.
-Read by a small helper on your Mac (<a href="#ai-usage-setup">AI Usage setup</a>).</td>
-</tr>
-<tr>
-<td><img src="assets/screens/sleep.png" alt="Asleep" width="200"></td>
-<td><b>Sleep.</b> After 1–10 min idle it sleeps on Home; the clock still updates every minute and the weather every
-hour. Bambu Lab, and AI Usage over Wi-Fi, stay awake and warn you on battery. It turns itself off when the battery is
-empty.</td>
+<td></td>
+<td><b>Sleep.</b> After 1–10 min idle, or when you double-press the top button, it shows a splash screen with the
+battery level and turns Wi-Fi and the screen updates off. Press the top button to wake it. It turns itself off when the
+battery is empty.</td>
 </tr>
 <tr>
 <td><img src="assets/screens/settings.png" alt="Settings" width="200"></td>
-<td><b>Settings.</b> Lock rotate, Sound, Language &amp; Font, Software Update, Configuration (city, timezone, °C / °F),
+<td><b>Settings.</b> Lock rotate, Sound, Language &amp; Font, Software Update, Configuration (city, timezone),
 Auto-sleep, Web setup, Report a bug, About.</td>
 </tr>
 <tr>
-<td><img src="assets/screens/home-vi.png" alt="Home in Vietnamese" width="200"></td>
-<td><b>English and Tiếng Việt.</b> Every screen and the phone page in both. Home shows the clock, weather from
-Open-Meteo, indoor temperature and humidity, and today's to-dos.</td>
+<td></td>
+<td><b>English and Tiếng Việt.</b> Every screen and the phone page in both. Home shows the clock, today's to-dos and
+tiles for To-do, Notes, Reader and Settings.</td>
 </tr>
 <tr>
 <td><img src="assets/screens/update.png" alt="Software Update" width="200"></td>
@@ -191,8 +182,6 @@ Add <code>.cpfont</code> fonts from <a href="https://crosspointreader.com/fonts"
 | Home | Press the top button, or swipe up from the bottom edge |
 | Back | DOWN, or swipe left-to-right |
 | Next / previous page (To-do, Notes) | Swipe up / down (pages loop) |
-| Apps page 2 (Home) | On Apps, swipe right-to-left or press UP |
-| Claude / Codex page (AI Usage) | Swipe right-to-left or up / down, or DOWN / UP |
 | Scroll a note or SD Files | Swipe, or DOWN = later / UP = earlier |
 | Turn a book page (Reader) | Tap the right / left third, swipe up / down, or DOWN / UP |
 | Reader menu (Contents, Font, Text size, Library) | Tap the middle of the page |
@@ -203,8 +192,6 @@ Add <code>.cpfont</code> fonts from <a href="https://crosspointreader.com/fonts"
 | Wake from sleep | Press the top button |
 | Turn off | Hold UP + DOWN together for 3 s |
 | Turn on | Hold the top button for 2 s (a short tap does nothing) |
-
-Bambu Lab and AI Usage turn horizontal when you stand the Sticky on its long edge; **Lock rotate** keeps it portrait.
 
 ## AI setup
 
@@ -237,47 +224,6 @@ AI. Any OpenAI-compatible service works. The default is one [OpenRouter](https:/
   Sticky.
 - Keys stay in the Sticky's flash. The phone page only shows their first few characters, and they are never in the
   source or the `.bin`.
-
-## AI Usage setup
-
-AI Usage needs **HeySticky Helper** on a Mac (macOS only for now) with Claude Code and/or Codex signed in. The helper
-is one Python file that runs on macOS's own Python 3 and starts at login.
-
-1. Sign in on the Mac if you haven't: run `claude` and type `/login`; for Codex, run `codex login`.
-2. On the Sticky, open **Apps › AI Usage** and plug it into the Mac.
-3. Paste into Terminal (also on the phone page under **Integrations › AI Usage**, with a Copy button):
-
-   ```bash
-   curl -fsSL https://github.com/TaDuy2005/heysticky/releases/latest/download/install-helper.sh | sh
-   ```
-
-4. Tap **Pair** when the Sticky asks "Pair with this Mac?". The rings appear within a minute.
-
-> [!NOTE]
-> Use a USB-C **data** cable. Charge-only cables don't work; the helper says so.
-
-**Cable or Wi-Fi.** Readings come over the USB cable by default, so keep the Sticky plugged into the Mac. Turn on
-**Read over Wi-Fi** on the phone page and the Sticky switches by itself: the cable whenever it's plugged into the Mac,
-Wi-Fi when it isn't (on the same network). macOS may ask whether `python3` may accept incoming connections: allow it.
-Office, school and guest networks that stop devices from reaching each other may not work over Wi-Fi; use the cable
-there.
-
-**Remove it** with the same command ending in `| sh -s uninstall`. To keep the helper but forget the Sticky, unpair
-from the phone page.
-
-**How it stays private**
-
-- Pairing runs over the cable only. The helper gives the Sticky a random 256-bit key and its TLS certificate's
-  fingerprint.
-- Over the cable, each reading is signed with that key (HMAC-SHA256), so the Sticky shows only readings from its own
-  Mac.
-- Over Wi-Fi, the Sticky connects over TLS, checks the certificate, then sends the key; the helper answers nothing
-  without it. Nothing is announced on the network.
-- Only percentages, reset times, plan names and the Mac's name leave the Mac, never a sign-in token.
-
-**When it can't update.** With the Mac asleep or off, the Sticky keeps the last reading and its "Updated … ago" grows.
-With no reading since it started, it shows "Plug into your Mac" (cable) or "Computer not found" (Wi-Fi). The helper
-logs to `~/.heysticky/helper.log`, and `python3 ~/.heysticky/heysticky_helper.py check` prints what it reads.
 
 ## microSD layout
 
@@ -332,10 +278,10 @@ Host tests for the data formats:
 for t in notes todo settings wifi reader; do c++ -std=c++17 -I heysticky tools/${t}_test.cpp -o /tmp/${t}_test && /tmp/${t}_test; done
 ```
 
-The AI, report, Bambu and usage tests also need ArduinoJson (installed by the build profile):
+The AI and report tests also need ArduinoJson (installed by the build profile):
 
 ```bash
-for t in ai report bambu usage; do c++ -std=c++17 -I heysticky -I "$(ls -d ~/Library/Arduino15/internal/ArduinoJson_7.4.3_*/ArduinoJson/src)" tools/${t}_test.cpp -o /tmp/${t}_test && /tmp/${t}_test; done
+for t in ai report; do c++ -std=c++17 -I heysticky -I "$(ls -d ~/Library/Arduino15/internal/ArduinoJson_7.4.3_*/ArduinoJson/src)" tools/${t}_test.cpp -o /tmp/${t}_test && /tmp/${t}_test; done
 ```
 
 Fonts and icons are generated: `python3 tools/make_fonts.py` (JetBrains Mono TTFs in `fonts/`) and
@@ -346,8 +292,7 @@ Fonts and icons are generated: `python3 tools/make_fonts.py` (JetBrains Mono TTF
 1. Raise `FW_VERSION` in `heysticky/settings.h`, commit and push.
 2. Run `tools/release.sh vX.Y.Z`. It writes the release files and `manifest.json` into `release/vX.Y.Z/`.
 3. Create GitHub Release `vX.Y.Z` with the files from `release/vX.Y.Z/` (not `heysticky.elf`). The Sticky downloads
-   the asset named `heysticky-app.bin`; the AI Usage install command downloads `install-helper.sh` and
-   `heysticky_helper.py`.
+   the asset named `heysticky-app.bin`.
 
 ## Roadmap
 
@@ -357,8 +302,6 @@ The full list with details is in [ROADMAP.md](ROADMAP.md).
 - [Reader](ROADMAP.md#reader)
 - [AI update](ROADMAP.md#ai-update)
 - [Home widgets](ROADMAP.md#home-widgets)
-- [Bambu Lab Monitor](ROADMAP.md#bambu-lab-monitor)
-- [AI Usage](ROADMAP.md#ai-usage)
 - [Home Assistant](ROADMAP.md#home-assistant)
 - [Notion and calendar sync](ROADMAP.md#notion-and-calendar-sync)
 - [Remote access](ROADMAP.md#remote-access)
@@ -373,7 +316,7 @@ The full list with details is in [ROADMAP.md](ROADMAP.md).
   miniz (MIT), uzlib (zlib), Noto Sans (SIL OFL 1.1) and hyphenation patterns; notices in
   `third_party/crosspoint/licenses/`. JPEGDEC, PNGdec and AnimatedGIF (Apache-2.0), Larry Bank.
 - [JetBrains Mono](https://www.jetbrains.com/lp/mono/) font (SIL Open Font License 1.1, `fonts/OFL.txt`).
-- Weather and city search: [Open-Meteo](https://open-meteo.com/) (CC BY 4.0 data).
+- City search and time zone: [Open-Meteo](https://open-meteo.com/) (CC BY 4.0 data).
 - Pin map from Seeed's open-source sticky-2048 firmware.
 - AI Usage app icon: "gauge" from [Tabler Icons](https://tabler.io/icons) (MIT).
 - AI Usage limit-reading approach inspired by [vorssaint-utils](https://github.com/vorssaint/vorssaint-utils)
