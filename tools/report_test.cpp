@@ -51,14 +51,11 @@ int main() {
   assert(q_enc("a b+c", true) == "a%20b%2Bc");
   Report r{"HS-7K2P", "Clock stops in sleep"};
   const String V = FW_VERSION;
-  assert(report_gh_url(r, "It sleeps.", true) == "https://github.com/NichLrx/heysticky/issues/new?title=Clock+stops+in+sleep&body=It+sleeps.%0A%0AReport+HS-7K2P%2C+HeySticky+" + V);
+  assert(report_gh_url(r, "It sleeps.", true) == "https://github.com/NichLrx/HeySticky_Worse/issues/new?title=Clock+stops+in+sleep&body=It+sleeps.%0A%0AReport+HS-7K2P%2C+HeySticky+" + V);
   // blank: no title (GitHub asks), the guide in the Sticky's language, then the ID line
-  assert(report_gh_url({"HS-7K2P", ""}, "", false) == "https://github.com/NichLrx/heysticky/issues/new?title=&body=" + q_enc(report_guide(false)) + "%0A%0AReport+HS-7K2P%2C+HeySticky+" + V);
+  assert(report_gh_url({"HS-7K2P", ""}, "", false) == "https://github.com/NichLrx/HeySticky_Worse/issues/new?title=&body=" + q_enc(report_guide(false)) + "%0A%0AReport+HS-7K2P%2C+HeySticky+" + V);
   assert(report_guide(false).startsWith("What happened:") && report_guide(true).startsWith("Lỗi gì"));
-  const String subj = "mailto:heystickyreport@gmail.com?subject=Confirmation%20Bug%20Report%20%23HS-7K2P%2C%20HeySticky%20" + V;
-  assert(report_mail_url(r, "It sleeps.", false) == subj + "&body=Clock%20stops%20in%20sleep%0A%0AIt%20sleeps.");  // 04r: ready to send
-  assert(report_mail_url({"HS-7K2P", ""}, "", true) == subj + "&body=" + q_enc(report_guide(true), true));
-  assert(report_mail_url({"HS-7K2P", ""}, "", true).length() < 586 && report_gh_url({"HS-7K2P", ""}, "", true).length() < 586);
+  assert(report_gh_url({"HS-7K2P", ""}, "", true).length() < 586);
   // a full AI report must stay a QR the 260 px frame draws at 3 px a module (version 16, 586 bytes at ECC low)
   const String title40(std::string(40, 'w')), body300 = [] {
     std::string b;
@@ -66,7 +63,6 @@ int main() {
     return String(b.substr(0, 300));
   }();
   assert(report_gh_url({"HS-7K2P", title40}, body300, false).length() < 586);
-  assert(report_mail_url({"HS-7K2P", title40}, body300, false).length() < 586);
 
   // crash and memory log
   assert(diag_dur(20) == "20s" && diag_dur(45 * 60) == "45m" && diag_dur(3 * 3600 + 12 * 60) == "3h12m" && diag_dur(2 * 86400 + 3 * 3600) == "2d3h");
@@ -90,10 +86,9 @@ int main() {
   // the Sticky's QR still holds a full AI report plus the short diagnostics (a long uptime, a crash with a long reason)
   const String worst = diag_text(9 * 86400, 999, 999, 999, 9999, "1764570000 1.3.1 InstrFetchProhibited bugreview up 1d pc 4203823e", 1764570000 + 9 * 86400, false);
   const Report full{"HS-7K2P", title40};
-  assert(report_qr_url(full, body300, false, false, worst) == report_gh_url(full, body300, false, worst));  // GitHub: all of it fits
-  assert(report_qr_url(full, body300, false, true, worst) == report_mail_url(full, body300, false));       // email: none fits
-  assert(report_qr_url({"HS-7K2P", ""}, "", true, true, worst).length() <= REPORT_QR_MAX);
-  assert(report_qr_url({"HS-7K2P", ""}, "", false, false, worst).indexOf("Last+crash") > 0);  // a blank report has room
+  assert(report_qr_url(full, body300, false, worst) == report_gh_url(full, body300, false, worst));  // GitHub: all of it fits
+  assert(report_qr_url({"HS-7K2P", ""}, "", true, worst).length() <= REPORT_QR_MAX);
+  assert(report_qr_url({"HS-7K2P", ""}, "", false, worst).indexOf("Last+crash") > 0);  // a blank report has room  // a blank report has room
 
   // AI bug report: bug / unclear, the prompt switches and the transcript goes alone
   AiResult a = ai_parse("```json\n{\"type\":\"bug\",\"title\":\"Clock stops in sleep\",\"body\":\"After an hour asleep\\nthe clock stays.\"}\n```");

@@ -343,7 +343,7 @@ addEventListener('popstate',()=>{if(dirty()){history.pushState(null,'');alertBox
  close();if(view==='noteed'&&det!=='new')go('note',det);else go(UP[view]||'setup')});
 $('back').onclick=()=>history.back();
 $('rt').onclick=()=>nav('todo');$('rn').onclick=()=>nav('notes');$('rbk').onclick=()=>nav('reader');$('rp').onclick=()=>nav('profile');$('rw').onclick=()=>nav('wifi');$('rf').onclick=()=>nav('fonts');$('ri').onclick=()=>nav('integ');
-// Report a bug opens GitHub or the email form, so the phone needs internet: on the hotspot the row is grayed (06 Pop-up).
+// Report a bug opens GitHub, so the phone needs internet: on the hotspot the row is grayed (06 Pop-up).
 $('rb').onclick=()=>S.home?nav('bug'):alertBox(L('Report a bug needs internet','Báo lỗi cần internet'),L('On the Sticky, switch Web setup to Home Wi-Fi.','Trên Sticky, chuyển Cài đặt qua web sang Wi-Fi nhà.'));
 
 function row(n,o){const joining=S.join&&S.join.state==='busy'&&S.join.ssid===n.ssid;
@@ -816,9 +816,9 @@ const upRow=()=>E('div',{className:'r'},E('span',{className:'t'},E('b',{textCont
 function bugView(){
  const b=(t,via)=>{const x=E('button',{className:'btn',textContent:t});
   x.onclick=async()=>{x.disabled=true;let d=null;try{const r=await api('/api/report',{via});if(r.ok)d=await r.json()}catch(e){}x.disabled=false;
-   if(!d)return alertBox(L('Couldn\'t reach the Sticky','Không kết nối được Sticky'));if(via==='mail'||!window.open(d.url,'_blank'))location.href=d.url};return x};
+   if(!d)return alertBox(L('Couldn\'t reach the Sticky','Không kết nối được Sticky'));if(!window.open(d.url,'_blank'))location.href=d.url};return x};
  $('v-bug').replaceChildren(E('p',{style:'margin:0 0 22px',textContent:L('Tell the AI on your Sticky: hold the top button and say what went wrong.','Nói với AI trên Sticky: giữ nút trên cùng và nói lỗi gặp phải.')}),
-  b(L('Report on GitHub','Báo lỗi trên GitHub'),'gh'),b(L('Report by email','Báo lỗi qua email'),'mail'),
+  b(L('Report on GitHub','Báo lỗi trên GitHub'),'gh'),
   E('p',{className:'note',style:'margin:16px 0 0'},L('To attach the crash log: ','Đính kèm nhật ký sự cố: '),
    E('a',{href:'/api/log',download:'heysticky-log.txt',textContent:L('Download log','Tải nhật ký')})))}
 load();counts();setInterval(load,1500);

@@ -19,7 +19,7 @@ enum Screen : uint8_t { SCR_HOME, SCR_APPS, SCR_APPS2, SCR_WEBSETUP, SCR_TODO, S
                        SCR_BAMBU, SCR_BBWARN, SCR_USAGE, SCR_USPAIR, SCR_USCONFIRM, SCR_USWARN,
                        SCR_SETTINGS, SCR_CONFIG, SCR_TEMP, SCR_ABOUT, SCR_SDCARD, SCR_FILES, SCR_UPDATE,
                        SCR_LANGFONT, SCR_SYSLANG, SCR_USERFONT, SCR_SLEEP, SCR_SOUND,
-                       SCR_BUGNEW, SCR_BUGGH, SCR_BUGMAIL, SCR_BUGREVIEW };  // Settings last
+                       SCR_BUGNEW, SCR_BUGGH, SCR_BUGREVIEW };  // Settings last
 inline Screen g_screen = SCR_HOME;
 
 // ---------- shared state shown on Home ----------
@@ -261,8 +261,7 @@ inline void draw_screen() {
     case SCR_SLEEP: draw_sleep(); break;
     case SCR_SOUND: draw_sound(); break;
     case SCR_BUGNEW: draw_bugnew(); break;
-    case SCR_BUGGH: draw_bugqr(false); break;
-    case SCR_BUGMAIL: draw_bugqr(true); break;
+    case SCR_BUGGH: draw_bugqr(); break;
     case SCR_BUGREVIEW: draw_bugreview(); break;
     case SCR_LISTEN: draw_listen(); break;
     case SCR_WORKING: draw_working(); break;
@@ -336,7 +335,7 @@ inline Screen settings_parent() {  // DOWN / swipe right goes up one level
     case SCR_FILES: return SCR_SDCARD;
     case SCR_SYSLANG: case SCR_USERFONT: return SCR_LANGFONT;
     case SCR_BUGREVIEW: return SCR_BUGNEW;
-    case SCR_BUGGH: case SCR_BUGMAIL: return g_bugBody.length() ? SCR_BUGREVIEW : SCR_BUGNEW;  // the AI's report stays
+    case SCR_BUGGH: return g_bugBody.length() ? SCR_BUGREVIEW : SCR_BUGNEW;  // the AI's report stays
     default: return SCR_SETTINGS;  // Configuration, About, Web setup
   }
 }
@@ -598,8 +597,7 @@ inline void update_tap(int x, int y) {  // Check / Install / Try again; both blo
 
 // ---------- 04p-04t Report a bug ----------
 inline void bugnew_tap(int x, int y) {  // the first card is the top button, not a tap
-  for (int i = 1; i < 3; i++)
-    if (in(x, y, 40, BUGOPT_Y + i * BUGOPT_STEP, 400, BUGOPT_H)) { hw_beep(); bug_draft(); show(i == 1 ? SCR_BUGGH : SCR_BUGMAIL); }
+  if (in(x, y, 40, BUGOPT_Y + BUGOPT_STEP, 400, BUGOPT_H)) { hw_beep(); bug_draft(); show(SCR_BUGGH); }
 }
 
 inline void bugqr_tap(int x, int y) {  // Done: back to 04t
@@ -609,9 +607,8 @@ inline void bugqr_tap(int x, int y) {  // Done: back to 04t
   show(SCR_BUGNEW);
 }
 
-inline void bugreview_tap(int x, int y) {  // one ID for this report, whichever way it is sent
-  if (in(x, y, 40, 619, 193, 72)) { hw_beep(); show(SCR_BUGGH); }
-  else if (in(x, y, 247, 619, 193, 72)) { hw_beep(); show(SCR_BUGMAIL); }
+inline void bugreview_tap(int x, int y) {
+  if (in(x, y, 40, 619, 400, 72)) { hw_beep(); show(SCR_BUGGH); }
   else if (in(x, y, 40, 705, 400, 79)) { hw_beep(); g_bugBody = ""; show(SCR_BUGNEW); }  // then hold the top button again
 }
 
@@ -939,7 +936,7 @@ inline void on_touch_up(int16_t x0, int16_t y0, int16_t x1, int16_t y1) {
     case SCR_SLEEP: sleep_tap(y0); return;
     case SCR_SOUND: sound_tap(x0, y0); return;
     case SCR_BUGNEW: bugnew_tap(x0, y0); return;
-    case SCR_BUGGH: case SCR_BUGMAIL: bugqr_tap(x0, y0); return;
+    case SCR_BUGGH: bugqr_tap(x0, y0); return;
     case SCR_BUGREVIEW: bugreview_tap(x0, y0); return;
     case SCR_HOME: {
       if (in(x0, y0, 40, HOME_TODAY_Y, 400, 72)) { hw_beep(); open_todo(); return; }

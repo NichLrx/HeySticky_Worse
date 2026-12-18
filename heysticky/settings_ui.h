@@ -341,17 +341,16 @@ inline void bug_draft(const String &title = "", const String &body = "") {
   g_bugBody = body;
 }
 
-// 04t Report a bug (Settings opens it): three cards; Tell the AI is the top button held (no tap), GitHub / Email open their QR.
+// 04t Report a bug (Settings opens it): two cards; Tell the AI is the top button held (no tap), GitHub opens its QR.
 constexpr int BUGOPT_Y = 128, BUGOPT_STEP = 176, BUGOPT_H = 160;
 inline void draw_bugnew() {
   display.fillScreen(PAPER);
   ui_status_bar(ui_battery_pct());
   ui_topbar(TR("Report a bug", "Báo lỗi"), "");
-  const String head[3] = {TR("Tell the AI", "Nói với AI"), "GitHub", "Email"};
-  const String sub[3] = {TR("Hold the top button and say what went wrong.", "Giữ nút trên cùng và nói lỗi gặp phải."),
-                         TR("Write it on GitHub with your phone.", "Viết trên GitHub bằng điện thoại."),
-                         TR("Write an email from your phone.", "Viết email từ điện thoại.")};
-  for (int i = 0; i < 3; i++) {
+  const String head[2] = {TR("Tell the AI", "Nói với AI"), "GitHub"};
+  const String sub[2] = {TR("Hold the top button and say what went wrong.", "Giữ nút trên cùng và nói lỗi gặp phải."),
+                         TR("Write it on GitHub with your phone.", "Viết trên GitHub bằng điện thoại.")};
+  for (int i = 0; i < 2; i++) {
     const int y = BUGOPT_Y + i * BUGOPT_STEP;
     ui_card(40, y, 400, BUGOPT_H, 14, 3);
     ui_text(F_X30, head[i], 64, y + 26, 40);
@@ -367,27 +366,20 @@ inline void draw_bugnew() {
   ui_text(F_R20, TR("It’s added to your report.", "Đã kèm trong báo cáo."), 40, 694, 26);
 }
 
-// 04p GitHub / 04q Email: the link as a 260 px QR, the report ID, Done.
-inline void draw_bugqr(bool mail) {
+// 04p GitHub: the link as a 260 px QR, the report ID, Done.
+inline void draw_bugqr() {
   display.fillScreen(PAPER);
   ui_status_bar(ui_battery_pct());
-  ui_topbar(mail ? "Email" : "GitHub", "");
-  ui_text(F_B25, mail ? TR("Scan to report by email", "Quét để báo lỗi qua email") : TR("Scan to report on GitHub", "Quét để báo lỗi trên GitHub"),
-          W / 2, 130, 33, AL_CENTER);
-  ws_qr(report_qr_url(g_bug, g_bugBody, g_vi, mail, diag_now(false)), 175, 260, 244, 25);
-  if (mail) {
-    ui_text(F_R25, REPORT_MAIL, W / 2, 455, 33, AL_CENTER);
-    ui_wrap(F_R25, TR("Your mail app opens with the report filled in. Tap Send.",
-                      "Ứng dụng email mở với báo cáo đã điền sẵn. Bấm Gửi."), 40, 500, 400, 33, 3, AL_CENTER);
-  } else {
-    ui_wrap(F_R25, TR("Sign in to GitHub on your phone, check the text, then tap Create.",
-                      "Đăng nhập GitHub trên điện thoại, kiểm tra nội dung, rồi bấm Create."), 40, 455, 400, 33, 3, AL_CENTER);
-  }
-  ui_text(F_R20, TR("Report ", "Báo cáo ") + g_bug.id, W / 2, mail ? 645 : 600, 26, AL_CENTER);
+  ui_topbar("GitHub", "");
+  ui_text(F_B25, TR("Scan to report on GitHub", "Quét để báo lỗi trên GitHub"), W / 2, 130, 33, AL_CENTER);
+  ws_qr(report_qr_url(g_bug, g_bugBody, g_vi, diag_now(false)), 175, 260, 244, 25);
+  ui_wrap(F_R25, TR("Sign in to GitHub on your phone, check the text, then tap Create.",
+                    "Đăng nhập GitHub trên điện thoại, kiểm tra nội dung, rồi bấm Create."), 40, 455, 400, 33, 3, AL_CENTER);
+  ui_text(F_R20, TR("Report ", "Báo cáo ") + g_bug.id, W / 2, 600, 26, AL_CENTER);
   ui_button(40, 705, 400, 79, true, nullptr, TR("Done", "Xong"));
 }
 
-// 04r: what the AI wrote (in English), then GitHub | Email, or Try again.
+// 04r: what the AI wrote (in English), then GitHub, or Try again.
 inline void draw_bugreview() {
   display.fillScreen(PAPER);
   ui_status_bar(ui_battery_pct());
@@ -398,7 +390,6 @@ inline void draw_bugreview() {
   ui_wrap(F_R25, ui_drawable(F_R25, g_bugBody), 63, 209, 354, 33, 6);
   ui_wrap(F_R25, TR("Posted publicly on GitHub. Don’t say personal info.", "Đăng công khai trên GitHub. Đừng nói thông tin cá nhân."), 40, 470, 400, 33, 2);
   ui_text(F_B25, TR("Send it with", "Gửi qua"), 40, 576, 33);
-  ui_button(40, 619, 193, 72, false, nullptr, "GitHub");
-  ui_button(247, 619, 193, 72, false, nullptr, "Email");
+  ui_button(40, 619, 400, 72, false, nullptr, "GitHub");
   ui_button(40, 705, 400, 79, false, nullptr, TR("Try again", "Thử lại"));
 }

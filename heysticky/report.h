@@ -1,12 +1,11 @@
-// Report a bug (Figma 04p-04t, 06u): the report ID and the GitHub and email links, pre-filled.
+// Report a bug (Figma 04p-04t, 06u): the report ID and the GitHub link, pre-filled.
 // No I/O here, so tools/report_test.cpp checks it on the Mac. The Sticky side is in settings_ui.h / screens.h,
-// the phone side in phone.h. Email goes to REPORT_MAIL from the phone's mail app (a Gmail filter sends the auto reply).
+// the phone side in phone.h.
 #pragma once
 #include <cctype>
 #include "settings.h"
 
-constexpr const char *REPORT_REPO = "NichLrx/heysticky";
-constexpr const char *REPORT_MAIL = "heystickyreport@gmail.com";
+constexpr const char *REPORT_REPO = "NichLrx/HeySticky_Worse";
 
 // The report being sent: its ID, and the AI's title ("" when written on the phone).
 struct Report {
@@ -47,14 +46,6 @@ inline String report_gh_url(const Report &r, const String &body, bool vi, const 
   const String b = (body.length() ? body : report_guide(vi)) + (diag.length() ? "\n\n" + diag : String("")) + "\n\nReport " + r.id +
                    ", HeySticky " + FW_VERSION;
   return String("https://github.com/") + REPORT_REPO + "/issues/new?title=" + q_enc(r.title) + "&body=" + q_enc(b);
-}
-
-// 04q: the phone's mail app, to REPORT_MAIL; the subject carries the ID, the body the AI's title and text (or the guide).
-inline String report_mail_url(const Report &r, const String &body, bool vi, const String &diag = "") {
-  const String subj = "Confirmation Bug Report #" + r.id + ", HeySticky " + FW_VERSION;
-  const String b = (body.length() ? (r.title.length() ? r.title + "\n\n" : String("")) + body : report_guide(vi)) +
-                   (diag.length() ? "\n\n" + diag : String(""));
-  return String("mailto:") + REPORT_MAIL + "?subject=" + q_enc(subj, true) + "&body=" + q_enc(b, true);
 }
 
 // ---------- crash and memory log (diag.h) ----------
@@ -146,12 +137,12 @@ inline String diag_text(uint32_t up, uint32_t heapK, uint32_t minK, uint32_t blk
   return s + " " + crash_word(last, 2) + " " + crash_word(last, 3) + (pc.length() ? " pc " + pc : String(""));
 }
 
-// 04p / 04q: the link for the Sticky's QR, with as much of diag as fits (all, its first line, or none).
+// 04p: the link for the Sticky's QR, with as much of diag as fits (all, its first line, or none).
 constexpr unsigned REPORT_QR_MAX = 585;  // version 16 at ECC low: the 260 px frame draws it at 3 px a module
-inline String report_qr_url(const Report &r, const String &body, bool vi, bool mail, const String &diag) {
+inline String report_qr_url(const Report &r, const String &body, bool vi, const String &diag) {
   const int nl = diag.indexOf('\n');
   for (const String &d : {diag, nl < 0 ? String("") : diag.substring(0, nl), String("")}) {
-    const String u = mail ? report_mail_url(r, body, vi, d) : report_gh_url(r, body, vi, d);
+    const String u = report_gh_url(r, body, vi, d);
     if (u.length() <= REPORT_QR_MAX || d.isEmpty()) return u;
   }
   return "";

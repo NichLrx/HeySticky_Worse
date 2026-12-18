@@ -21,7 +21,7 @@ constexpr const char *SCR_NAME[] = {
     "bambu", "bbwarn", "usage", "uspair", "usconfirm", "uswarn",
     "settings", "config", "temp", "about", "sdcard", "files", "update",
     "langfont", "syslang", "userfont", "sleep", "sound",
-    "bugnew", "buggh", "bugmail", "bugreview"};
+    "bugnew", "buggh", "bugreview"};
 static_assert(sizeof SCR_NAME / sizeof SCR_NAME[0] == SCR_BUGREVIEW + 1, "SCR_NAME must follow enum Screen");
 
 struct BlackBox {

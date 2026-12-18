@@ -310,14 +310,14 @@ inline void api_rfont_use() {  // "" = Noto Sans (built-in)
 }
 
 // ---------- Report a bug ----------
-// 06u Report on GitHub / by email: a new report ID and the link to open.
+// 06u Report on GitHub: a new report ID and the link to open.
 inline void api_report() {
   if (!web_ok()) return;
   const Report r{report_id(esp_random()), ""};  // not g_bug: the Sticky may be showing its own draft
   JsonDocument d;
   d["id"] = r.id;
   const String diag = diag_now(true);
-  d["url"] = g_web.arg("via") == "mail" ? report_mail_url(r, "", g_vi, diag) : report_gh_url(r, "", g_vi, diag);
+  d["url"] = report_gh_url(r, "", g_vi, diag);
   phone_json(d);
 }
 

@@ -13,13 +13,30 @@
   <a href="#features">Features</a> &middot;
   <a href="#ai-setup">AI setup</a> &middot;
   <a href="#ai-usage-setup">AI Usage setup</a> &middot;
-  <a href="https://github.com/TaDuy2005/heysticky/releases">Releases</a>
+  <a href="https://github.com/NichLrx/HeySticky_Worse/releases">Releases</a>
 </p>
 
 <p align="center">
-  <a href="https://github.com/TaDuy2005/heysticky/releases/latest"><img src="https://img.shields.io/github/v/release/TaDuy2005/heysticky" alt="Latest release"></a>
+  <a href="https://github.com/NichLrx/HeySticky_Worse/releases/latest"><img src="https://img.shields.io/github/v/release/NichLrx/HeySticky_Worse" alt="Latest release"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue" alt="License: MIT"></a>
 </p>
+
+> [!NOTE]
+> **This is HeySticky_Worse, a personal fork of [HeySticky](https://github.com/TaDuy2005/heysticky) by TaDuy2005.**
+> All the credit for the firmware goes to the original project; this fork only adds a few tweaks on top of
+> [`c49202f`](https://github.com/TaDuy2005/heysticky/commit/c49202f) (Dec 4, 2026). Please report problems with
+> this fork [here](https://github.com/NichLrx/HeySticky_Worse/issues), not upstream.
+>
+> **What's different:**
+> - **Battery saver:** Wi-Fi stays off until something needs it, there's no automatic update check
+>   (Settings › Software Update still checks when you ask), and Bambu Lab and AI Usage polling are off.
+> - **Sleep now:** double-press the top button to go to sleep.
+> - **Boot splash** with a battery indicator.
+> - **Voice to-dos on Home:** to-dos you add by voice show on the Home screen.
+> - **Full to-do text:** long to-dos are no longer cut off.
+> - **Software Update and bug reports** point at this fork, so updating never swaps in the original firmware.
+>
+> Everything below is the original README, with the install links changed to point here.
 
 ![HeySticky on a reTerminal Sticky, cycling through Home, To-do, voice input, Notes, Reader, AI Usage and Bambu Lab, each with a handwritten note pointing at what it does](assets/hero.gif)
 
@@ -41,9 +58,11 @@ You need a reTerminal Sticky and a microSD card (FAT32).
 
 ### 1. Install the firmware
 
-**Seeed Sticky Playground:** flash it in the browser from the [Firmware page](https://www.seeedstudio.com/sticky/playground/heysticky/).
+**This fork:** there is no prebuilt release yet, so [build from source](#build-from-source) and flash with
+`tools/build.sh -u -p <port>`. The Seeed Sticky Playground and the upstream releases install the original HeySticky,
+not this fork.
 
-**From a GitHub Release:** download the files from the [latest release](https://github.com/TaDuy2005/heysticky/releases/latest)
+**From a GitHub Release:** download the files from the [latest release](https://github.com/NichLrx/HeySticky_Worse/releases/latest)
 and write them with [esptool](https://github.com/espressif/esptool):
 
 ```bash
@@ -161,7 +180,7 @@ Add <code>.cpfont</code> fonts from <a href="https://crosspointreader.com/fonts"
 </tr>
 <tr>
 <td><img src="assets/screens/report-bug.png" alt="Report a bug" width="200"></td>
-<td><b>Report a bug.</b> Tell the AI what went wrong, or scan a QR code to open a filled-in GitHub issue or email.</td>
+<td><b>Report a bug.</b> Tell the AI what went wrong, or scan a QR code to open a filled-in GitHub issue.</td>
 </tr>
 </table>
 
