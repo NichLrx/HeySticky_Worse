@@ -192,6 +192,23 @@ inline bool hw_touch_begin() {
   return true;
 }
 
+// Touch off for sleep: the GT911's power, then its four lines. Left as they were (RST driven high, the I2C lines
+// pulled up), they feed the unpowered chip through its pins (most of the 20 mA the Sticky drew asleep; 2.7 mA once fixed).
+// Each line goes low, except one an outside pull-up still holds high (on a rail that stays on): driving that low
+// would only waste current in the resistor, so it is left as an input. hw_touch_begin() sets them all up again.
+constexpr int TP_LINES[] = {PIN_TP_RST, PIN_TP_INT, PIN_TP_SDA, PIN_TP_SCL};
+inline void hw_touch_park() {
+  digitalWrite(PIN_TP_EN, LOW);
+  Wire.end();
+  delay(20);  // the chip's supply falls
+  for (const int p : TP_LINES) {
+    pinMode(p, INPUT_PULLDOWN);  // the weak internal pull-down loses to an outside pull-up
+    delayMicroseconds(200);
+    if (digitalRead(p)) pinMode(p, INPUT);
+    else { pinMode(p, OUTPUT); digitalWrite(p, LOW); }
+  }
+}
+
 // One GT911 report: a point, an explicit release (report with 0 points), or nothing new.
 // ponytail: first point only, multi-touch when a screen needs it.
 enum TpState : uint8_t { TP_NONE, TP_POINT, TP_RELEASE };
@@ -240,7 +257,7 @@ inline void touch_task(void *) {
   auto push = [](int16_t x, int16_t y, bool d) { TouchEv e{x, y, d}; xQueueSend(g_touchQ, &e, 0); };
   for (;;) {
     if (g_touchOff != g_touchParked) {  // power the GT911 down for sleep, or back up with a fresh reset
-      if (g_touchOff) digitalWrite(PIN_TP_EN, LOW);
+      if (g_touchOff) hw_touch_park();
       else hw_touch_begin();
       down = false;
       g_touchParked = g_touchOff;
@@ -302,6 +319,7 @@ inline void hw_begin() {
   pinMode(PIN_POWER_HOLD, OUTPUT); digitalWrite(PIN_POWER_HOLD, HIGH);  // stay on when on battery
   pinMode(PIN_CHG_EN, OUTPUT); digitalWrite(PIN_CHG_EN, LOW);  // enable the battery charger (it stays off otherwise)
   pinMode(PIN_USB_PRESENT, INPUT);
+  pinMode(PIN_MIC_PWR, OUTPUT); digitalWrite(PIN_MIC_PWR, LOW);  // mic off until listening (it floated before)
   hw_buttons_begin();
   Wire1.begin(PIN_SENS_SDA, PIN_SENS_SCL, 100000);
   Serial.println(hw_rtc_to_clock() ? "[rtc] clock set from the RTC" : "[rtc] no valid time in the RTC");

@@ -145,7 +145,8 @@ inline void power_sleep() {
   wifi_off();
   setCpuFrequencyMhz(80);
   // Keep these pins as they are while asleep (power hold above all: low = the Sticky turns off on battery).
-  for (const int p : {PIN_POWER_HOLD, PIN_CHG_EN, PIN_TP_EN, PIN_BTN_TOP}) gpio_sleep_sel_dis(gpio_num_t(p));
+  for (const int p : {PIN_POWER_HOLD, PIN_CHG_EN, PIN_TP_EN, PIN_BTN_TOP, PIN_MIC_PWR}) gpio_sleep_sel_dis(gpio_num_t(p));
+  for (const int p : TP_LINES) gpio_sleep_sel_dis(gpio_num_t(p));  // as hw_touch_park() left them
   gpio_wakeup_enable(gpio_num_t(PIN_BTN_TOP), g_btn[0].idle ? GPIO_INTR_LOW_LEVEL : GPIO_INTR_HIGH_LEVEL);
   esp_sleep_enable_gpio_wakeup();
   // Only the top button wakes it fully. The timer wakes the CPU for a moment: battery check, then back to sleep.
