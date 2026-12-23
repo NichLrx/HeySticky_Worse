@@ -24,3 +24,7 @@ constexpr int PIN_USB_PRESENT = 9;   // external power, HIGH when present
 
 // microSD (shares the panel SPI; driven by Seeed_GFX2)
 constexpr int PIN_SD_CS = 8, PIN_SD_EN = 10, PIN_SD_DETECT = 11;
+constexpr int PIN_SPI_MISO = 12, PIN_SPI_SCK = 13, PIN_SPI_MOSI = 14;
+
+// Serial, to the USB bridge chip (CH343)
+constexpr int PIN_UART_TX = 43, PIN_UART_RX = 44;

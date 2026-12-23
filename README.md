@@ -29,6 +29,7 @@
 > **What's different:**
 > - **Battery saver:** Wi-Fi stays off until something needs it, and there's no automatic update check
 >   (Settings › Software Update still checks when you ask). While asleep it shows a splash screen and redraws nothing.
+>   After 24 hours asleep on battery it turns itself off (hold the top button 2 seconds to turn it on).
 >   Each sleep's battery use goes to `/logs/sleep.txt` on the card (about the last day kept) and to the serial log at start.
 > - **Simpler Home:** the clock, today's to-dos and four tiles (To-do, Notes, Reader, Settings). Weather, indoor
 >   temperature and humidity, the Apps pages, Bambu Lab Monitor and AI Usage are gone.
@@ -190,7 +191,7 @@ Add <code>.cpfont</code> fonts from <a href="https://crosspointreader.com/fonts"
 | Open a to-do | Long-tap it |
 | Talk to AI | Hold the top button while you speak (up to 60 s), then let go |
 | Sleep now | Double-press the top button (not during an update, web setup, listening or the AI job) |
-| Wake from sleep | Press the top button |
+| Wake from sleep | Press the top button (after 24 hours asleep on battery it is off: hold it 2 seconds) |
 | Turn off | Hold UP + DOWN together for 3 s |
 | Turn on | Hold the top button for 2 s (a short tap does nothing) |
 

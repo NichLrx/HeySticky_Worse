@@ -3,7 +3,7 @@
 #pragma once
 #include <ESP_I2S.h>
 #include <wav_header.h>
-#include "pins.h"
+#include "hw.h"
 
 constexpr uint32_t MIC_RATE = 16000;
 constexpr uint32_t MIC_MAX_S = 60;
@@ -56,6 +56,7 @@ inline void mic_power(bool on) {
   pinMode(PIN_MIC_PWR, OUTPUT);
   digitalWrite(PIN_MIC_PWR, on ? HIGH : LOW);
   if (on) delay(10);
+  else hw_mic_park();
 }
 
 inline bool mic_start() {

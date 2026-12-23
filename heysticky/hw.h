@@ -4,6 +4,7 @@
 #include <Arduino.h>
 #include <esp_task_wdt.h>  // loop watchdog (diag.h), fed by long jobs
 #include <Wire.h>
+#include <driver/gpio.h>
 #include <time.h>
 #include <sys/time.h>
 #include "pins.h"
@@ -166,6 +167,32 @@ inline bool hw_imu_begin() {
   return g_imuOk;
 }
 
+// Accelerometer and gyro off. The Sticky never uses them, but another firmware may have left them running.
+inline void hw_imu_off() {
+  uint8_t id = 0, c[2] = {0, 0};
+  if (!i2c_read(Wire1, IMU_ADDR, 0x0F, false, &id, 1)) { Serial.println("[imu] no answer"); return; }
+  i2c_read(Wire1, IMU_ADDR, 0x10, false, c, 2);  // CTRL1_XL, CTRL2_G as found
+  const bool ok = imu_w(0x10, 0x00) && imu_w(0x11, 0x00);
+  Serial.printf("[imu] id %02X was %02X %02X, %s\n", id, c[0], c[1], ok ? "off" : "write failed");
+}
+
+// ---------- pins into chips that are off ----------
+// A pin that is high feeds an unpowered chip through its input protection, as the touch chip showed.
+// Mic: its data pin (20) is also the ESP32's own USB D+, whose pull-up is on from reset until the pin is set up as a
+// GPIO (pinMode turns the USB pad off). After each recording too.
+inline void hw_mic_park() {
+  pinMode(PIN_MIC_CLK, OUTPUT); digitalWrite(PIN_MIC_CLK, LOW);
+  pinMode(PIN_MIC_DATA, INPUT_PULLDOWN);
+}
+// Light sleep only: the pin stops driving and gets this pull while asleep, then goes back to its job by itself.
+inline void hw_sleep_park(int pin, gpio_pull_mode_t pull) {
+  const gpio_num_t p = gpio_num_t(pin);
+  gpio_sleep_set_direction(p, GPIO_MODE_DISABLE);
+  gpio_sleep_set_pull_mode(p, pull);
+  gpio_sleep_sel_en(p);
+}
+inline void hw_sleep_keep(int pin) { gpio_sleep_sel_dis(gpio_num_t(pin)); }  // asleep as awake
+
 // ---------- touch (GT911 on Wire) ----------
 inline uint8_t g_tp_addr = 0;
 inline uint16_t g_tp_maxX = 0, g_tp_maxY = 0;
@@ -320,10 +347,11 @@ inline void hw_begin() {
   pinMode(PIN_CHG_EN, OUTPUT); digitalWrite(PIN_CHG_EN, LOW);  // enable the battery charger (it stays off otherwise)
   pinMode(PIN_USB_PRESENT, INPUT);
   pinMode(PIN_MIC_PWR, OUTPUT); digitalWrite(PIN_MIC_PWR, LOW);  // mic off until listening (it floated before)
+  hw_mic_park();
   hw_buttons_begin();
   Wire1.begin(PIN_SENS_SDA, PIN_SENS_SCL, 100000);
   Serial.println(hw_rtc_to_clock() ? "[rtc] clock set from the RTC" : "[rtc] no valid time in the RTC");
-  // The IMU stays powered down: only the Bambu Lab and AI Usage screens used it.
+  hw_imu_off();  // only the Bambu Lab and AI Usage screens used it
   if (!hw_touch_begin()) Serial.println("[touch] GT911 not found on 0x5D/0x14");
   // Wire (touch) is used only by this task from here on; Wire1 (sensors) stays on the main loop.
   g_touchQ = xQueueCreate(32, sizeof(TouchEv));
