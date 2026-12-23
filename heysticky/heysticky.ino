@@ -31,6 +31,7 @@ void setup() {
   display.refresh();
   todo_load();  // after display.begin(): the card shares the panel's SPI bus
   diag_log();   // a crash before this restart -> /logs/crash.txt
+  sleeplog_begin();  // the kept sleep battery lines -> serial
   font_apply(cfg_get("font"));  // user font from the card; built-in if it is missing
   const bool joined = net_begin();
   phone_begin();  // To-do / Notes on the phone page

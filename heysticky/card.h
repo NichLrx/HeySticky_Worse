@@ -40,6 +40,17 @@ inline bool sd_mount() {
   return g_sdOk = false;
 }
 
+// Sleep (power.h): the slot's power off, CS low so nothing feeds the card through its pins. sd_mount() brings it back.
+inline void sd_power_off() {
+  SD.end();
+  g_sdOk = false;
+  pinMode(PIN_SD_CS, OUTPUT);
+  digitalWrite(PIN_SD_CS, LOW);
+  pinMode(PIN_SD_EN, OUTPUT);
+  digitalWrite(PIN_SD_EN, LOW);
+  Serial.println("[sd] power off for sleep");
+}
+
 inline bool sd_fail(const char *what) {
   Serial.printf("[sd] %s failed\n", what);
   return g_sdOk = false;

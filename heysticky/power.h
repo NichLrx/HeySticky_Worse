@@ -8,9 +8,42 @@
 #include <driver/rtc_io.h>
 #include "screens.h"
 #include "splash.h"
+#include "sleeplog.h"
 
 constexpr uint32_t WIFI_KEEP_MS = 60 * 1000;  // Wi-Fi stays on this long after the last use
 inline String g_sleepReport;  // last sleep's battery use, repeated in the minute log (read it after plugging USB back in)
+
+// ---------- sleep log (sleeplog.h): /logs/sleep.txt, one line per sleep, about the last day ----------
+inline void local_stamp(char *b, size_t n, time_t t) {  // "12-18 07:12", "" when the clock was never set
+  struct tm tm;
+  if (t < time_t(CLOCK_OK) || !localtime_r(&t, &tm)) { *b = 0; return; }
+  strftime(b, n, "%m-%d %H:%M", &tm);
+}
+inline String sleeplog_read() {
+  String f;
+  if (File r = g_sdOk ? SD.open(SLEEP_FILE) : File()) { f = read_upto(r, 16384); r.close(); }
+  return f;
+}
+// At start (after the card and the clock): every kept line on serial, the newest repeated each minute.
+inline void sleeplog_begin() {
+  const String f = sleeplog_read();
+  for (int a = 0; a < int(f.length());) {
+    int e = f.indexOf('\n', a);
+    if (e < 0) e = f.length();
+    if (e > a) Serial.printf("[sleeplog] %s\n", f.substring(a, e).c_str());
+    a = e + 1;
+  }
+  const String last = sleep_last(f);
+  if (last.length()) g_sleepReport = "[sleep] last: " + last;
+}
+inline void sleeplog_add(const String &line) {
+  if (!g_sdOk) { Serial.println("[sleeplog] no card, not saved"); return; }
+  const String f = sleep_keep(sleeplog_read(), line, uint32_t(time(nullptr)));
+  SD.mkdir("/logs");
+  File w = SD.open(SLEEP_FILE, FILE_WRITE);
+  if (!w || w.print(f) != f.length()) Serial.println("[sleeplog] couldn't write the card");
+  if (w) w.close();
+}
 
 constexpr uint32_t WEB_IDLE_MS = 5UL * 60 * 1000;  // Web setup turns off after this long with no phone page request and no touch
 
@@ -59,6 +92,18 @@ inline void wifi_manage() {
   else if (!g_webOn && WiFi.getMode() != WIFI_OFF) { Serial.println("[net] Wi-Fi off (idle)"); wifi_off(); }
 }
 inline bool g_tzCheck = true;  // once per start and per wake: is the time zone (DST) stale? Then Wi-Fi comes on for a moment
+
+// Awake: 240 MHz while something is happening, 80 MHz once it sits idle (roughly half the current). A touch or a
+// button press brings 240 back at once; a page turn or redraw in the first moments after it runs at full speed.
+constexpr uint32_t CPU_IDLE_MS = 5000;  // calibration knob: idle this long before slowing down
+inline bool cpu_busy() {
+  return wifi_busy() || g_screen == SCR_LISTEN || g_screen == SCR_WORKING || g_screen == SCR_BOOK ||
+         g_screen == SCR_LIBRARY || g_screen == SCR_CONTENTS || millis() - g_lastInput < CPU_IDLE_MS;
+}
+inline void cpu_manage() {
+  const uint32_t want = cpu_busy() ? 240 : 80;
+  if (getCpuFrequencyMhz() != want) { setCpuFrequencyMhz(want); Serial.printf("[cpu] %lu MHz\n", (unsigned long)want); }
+}
 
 constexpr uint64_t SLEEP_CHECK_US = 30ULL * 60 * 1000000;  // asleep: a short wake this often, to check the battery (nothing is redrawn)
 
@@ -132,6 +177,11 @@ inline void power_sleep() {
   Battery b0;
   hw_battery_read(b0);
   const uint32_t t0 = millis();
+  char startAt[16];
+  local_stamp(startAt, sizeof startAt, time(nullptr));
+  Battery bLast = b0;        // the last reading on battery (USB not seen yet), for the log
+  uint32_t lastAt = t0;
+  bool sawUsb = b0.usb;
   Serial.printf("[sleep] in after %d min idle\n", g_sleepMin);
   const bool stay = editor_screen();
   g_asleep = true;
@@ -143,14 +193,23 @@ inline void power_sleep() {
   else if (g_screen == SCR_BOOK) { g_menu = false; show(SCR_BOOK); }  // the page stays, with the moon
   touch_power(false);
   wifi_off();
+  // The microSD card draws about as much as the sleeping chip: its power goes off, except under an open book
+  // (the Reader keeps the book's file open).
+  const bool sdOff = g_sdOk && g_screen != SCR_BOOK;
+  if (sdOff) sd_power_off();
   setCpuFrequencyMhz(80);
   // Keep these pins as they are while asleep (power hold above all: low = the Sticky turns off on battery).
-  for (const int p : {PIN_POWER_HOLD, PIN_CHG_EN, PIN_TP_EN, PIN_BTN_TOP, PIN_MIC_PWR}) gpio_sleep_sel_dis(gpio_num_t(p));
+  for (const int p : {PIN_POWER_HOLD, PIN_CHG_EN, PIN_TP_EN, PIN_BTN_TOP, PIN_SD_EN, PIN_SD_CS, PIN_MIC_PWR}) gpio_sleep_sel_dis(gpio_num_t(p));
   for (const int p : TP_LINES) gpio_sleep_sel_dis(gpio_num_t(p));  // as hw_touch_park() left them
   gpio_wakeup_enable(gpio_num_t(PIN_BTN_TOP), g_btn[0].idle ? GPIO_INTR_LOW_LEVEL : GPIO_INTR_HIGH_LEVEL);
   esp_sleep_enable_gpio_wakeup();
   // Only the top button wakes it fully. The timer wakes the CPU for a moment: battery check, then back to sleep.
   while (!top_pressed()) {
+    Battery bc;
+    if (!sawUsb && hw_battery_read(bc)) {
+      if (bc.usb) sawUsb = true;
+      else bLast = bc, lastAt = millis();
+    }
     if (battery_empty()) power_off(true);
     Serial.println("[sleep] check");
     Serial.flush();
@@ -162,17 +221,32 @@ inline void power_sleep() {
   gpio_wakeup_disable(gpio_num_t(PIN_BTN_TOP));
   esp_sleep_disable_wakeup_source(ESP_SLEEP_WAKEUP_ALL);
   setCpuFrequencyMhz(240);
+  if (sdOff) sd_mount();  // the card again (and g_sdOk), before Home counts the to-dos
   for (const uint32_t t = millis(); top_pressed() && millis() - t < 3000;) delay(10);  // this press only wakes
   g_btn[0].down = false;
   g_topTap = g_topSecond = false;  // the wake press is not the first tap of a double-press
   hw_rtc_to_clock();  // light sleep's own clock drifts: take the RTC's time again
   Battery b1;
-  hw_battery_read(b1);
-  const float h = (millis() - t0) / 3600000.0f;
-  g_sleepReport = b0.usb || b1.usb ? String("[sleep] last: ") + String(h, 2) + " h on USB, no battery figure"
-                                   : String("[sleep] last: ") + String(h, 2) + " h, " + (b0.mAh - b1.mAh) + " mAh, " +
-                                         String(h > 0 ? (b0.mAh - b1.mAh) / h : 0, 1) + " mA avg";
+  if (hw_battery_read(b1) && !sawUsb) {
+    if (b1.usb) sawUsb = true;
+    else bLast = b1, lastAt = millis();
+  }
+  char endAt[16];
+  const time_t now = time(nullptr);
+  local_stamp(endAt, sizeof endAt, now);
+  SleepRec r;
+  r.end = now >= time_t(CLOCK_OK) ? uint32_t(now) : 0;
+  r.endAt = endAt;
+  r.startAt = startAt;
+  r.secs = (millis() - t0) / 1000;
+  r.usbStart = b0.usb;
+  r.usbLater = sawUsb && !b0.usb;
+  r.batSecs = (lastAt - t0) / 1000;
+  r.pct0 = b0.percent, r.pct1 = bLast.percent, r.mAh0 = b0.mAh, r.mAh1 = bLast.mAh;
+  const String line = sleep_line(r);
+  g_sleepReport = "[sleep] last: " + line;
   Serial.println(g_sleepReport);
+  sleeplog_add(line);
   g_tzCheck = true;  // Wi-Fi stays off until something needs it
   touch_power(true);
   g_asleep = false;
@@ -188,6 +262,7 @@ inline void power_loop() {
   else if (!both) both = millis() | 1;
   else if (millis() - both >= OFF_HOLD_MS) power_off(false);
   wifi_manage();
+  cpu_manage();
   if (g_tzCheck && !g_asleep && millis() > 5000) { g_tzCheck = false; if (tz_due() && g_wifiOn && g_wifi.count) wifi_want(); }
   if (millis() - batAt >= 60000 && g_ota != OTA_INSTALLING) { batAt = millis(); if (battery_empty()) power_off(true); }
   if (g_webOn && millis() - g_webSeen >= WEB_IDLE_MS && millis() - g_lastInput >= WEB_IDLE_MS) {  // phone gone: web setup off (either mode)

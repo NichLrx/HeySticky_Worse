@@ -29,6 +29,7 @@
 > **What's different:**
 > - **Battery saver:** Wi-Fi stays off until something needs it, and there's no automatic update check
 >   (Settings › Software Update still checks when you ask). While asleep it shows a splash screen and redraws nothing.
+>   Each sleep's battery use goes to `/logs/sleep.txt` on the card (about the last day kept) and to the serial log at start.
 > - **Simpler Home:** the clock, today's to-dos and four tiles (To-do, Notes, Reader, Settings). Weather, indoor
 >   temperature and humidity, the Apps pages, Bambu Lab Monitor and AI Usage are gone.
 > - **Sleep now:** double-press the top button to go to sleep.
@@ -275,7 +276,7 @@ tools/build.sh -u -p /dev/cu.usbmodemXXXX   # compile and upload
 Host tests for the data formats:
 
 ```bash
-for t in notes todo settings wifi reader; do c++ -std=c++17 -I heysticky tools/${t}_test.cpp -o /tmp/${t}_test && /tmp/${t}_test; done
+for t in notes todo settings wifi reader sleeplog; do c++ -std=c++17 -I heysticky tools/${t}_test.cpp -o /tmp/${t}_test && /tmp/${t}_test; done
 ```
 
 The AI and report tests also need ArduinoJson (installed by the build profile):
